@@ -76,14 +76,6 @@ export default function HeroMotion({ initialProfile }: Props) {
     };
   }, []);
 
-  useEffect(() => {
-    if (reduced) return;
-    const id = window.setInterval(() => {
-      setIndex((i) => (i + 1) % GREETINGS.length);
-    }, 2800);
-    return () => window.clearInterval(id);
-  }, [reduced]);
-
   const nextGreeting = () => setIndex((i) => (i + 1) % GREETINGS.length);
 
   return (
@@ -111,7 +103,6 @@ export default function HeroMotion({ initialProfile }: Props) {
         <button
           type="button"
           onClick={nextGreeting}
-          aria-label="แสดงคำทักทายถัดไป / Next greeting"
           className="relative mt-6 grid w-full max-w-[1200px] cursor-pointer place-items-center outline-none"
           style={{ fontSize: "min(clamp(64px, 13vw, 196px), 20.48vw)", height: "1.2em" }}
         >
