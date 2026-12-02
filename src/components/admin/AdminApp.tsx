@@ -624,6 +624,8 @@ export default function AdminApp() {
     updateGirlfriend({ likes });
   };
 
+  const girlfriendVisible = profile.girlfriend.isVisible !== false;
+
   const handleSaveProfile = async (e?: React.FormEvent) => {
     if (e) e.preventDefault();
     setSavingProfile(true);
@@ -2073,6 +2075,43 @@ export default function AdminApp() {
         {activeTab === "girlfriend" && (
           <section className="space-y-6">
             <form onSubmit={handleSaveProfile} className="space-y-6">
+              <div className={`rounded-3xl border p-6 shadow-xs ${girlfriendVisible ? "border-line bg-surface" : "border-red-200 bg-red-50/40"}`}>
+                <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+                  <div className="flex items-start gap-3">
+                    <span className={`flex size-10 shrink-0 items-center justify-center rounded-2xl ${girlfriendVisible ? "bg-emerald-500/10 text-emerald-600" : "bg-red-500/10 text-red-500"}`}>
+                      {girlfriendVisible ? <Eye size={20} weight="bold" /> : <EyeSlash size={20} weight="bold" />}
+                    </span>
+                    <div>
+                      <h3 className="text-[16px] font-semibold text-fg">การแสดงผลหน้าแฟน</h3>
+                      <p className="mt-1 text-[12px] leading-relaxed text-fg-muted">
+                        เปิด/ปิดการ์ด “แฟนของผม” ในหน้าแรก และหน้า <code className="rounded bg-mist px-1 py-0.5">/mygirlfirends</code>
+                      </p>
+                    </div>
+                  </div>
+
+                  <label className="flex cursor-pointer items-center gap-3 self-start sm:self-auto">
+                    <span className={`text-[13px] font-semibold ${girlfriendVisible ? "text-emerald-600" : "text-fg-dim"}`}>
+                      {girlfriendVisible ? "เปิดอยู่" : "ปิดอยู่"}
+                    </span>
+                    <span className="relative inline-flex">
+                      <input
+                        type="checkbox"
+                        checked={girlfriendVisible}
+                        onChange={(e) => updateGirlfriend({ isVisible: e.target.checked })}
+                        className="peer sr-only"
+                      />
+                      <span className="block h-7 w-12 rounded-full bg-mist-strong transition-colors peer-checked:bg-emerald-500 peer-focus-visible:ring-2 peer-focus-visible:ring-accent peer-focus-visible:ring-offset-2" />
+                      <span className="pointer-events-none absolute left-1 top-1 size-5 rounded-full bg-white shadow transition-transform peer-checked:translate-x-5" />
+                    </span>
+                  </label>
+                </div>
+
+                <p className="mt-4 rounded-xl bg-mist px-3 py-2 text-[11px] leading-relaxed text-fg-dim">
+                  ข้อมูลยังอยู่ใน Supabase — ปิดแล้วหน้าเว็บจะซ่อนการ์ดและแสดงสถานะปิดที่หน้า /mygirlfirends
+                  <span className="mt-1 block font-medium text-amber-600">ต้อง build/deploy ใหม่เพื่อให้มีผลกับหน้าเว็บ</span>
+                </p>
+              </div>
+
               <div className="rounded-3xl border border-line bg-surface p-6 shadow-xs">
                 <div className="flex flex-col gap-3 border-b border-line pb-4 sm:flex-row sm:items-center sm:justify-between">
                   <div className="flex items-center gap-2.5">

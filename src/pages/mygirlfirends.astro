@@ -6,6 +6,7 @@ import { getProfile } from "../lib/portfolioData.ts";
 
 const profile = await getProfile();
 const girlfriend = profile.girlfriend;
+const isVisible = girlfriend.isVisible !== false;
 
 const bd = new Date(`${girlfriend.birthDate}T00:00:00`);
 const now = new Date();
@@ -124,16 +125,17 @@ const facts = [
 ---
 
 <Base
-  title="แฟนของผม · My girlfriend | phumitch.space"
-  description="หน้าเล็ก ๆ สำหรับคนสำคัญ — a little page about my girlfriend."
-  ogImage="/og/mygirlfirends.jpg"
-  ogImageAlt="แฟนของผม · My girlfriend — phumitch.space"
+  title={isVisible ? "แฟนของผม · My girlfriend | phumitch.space" : "หน้านี้ถูกปิดอยู่ | phumitch.space"}
+  description={isVisible ? "หน้าเล็ก ๆ สำหรับคนสำคัญ — a little page about my girlfriend." : "หน้านี้ถูกปิดอยู่ — this page is private."}
+  ogImage={isVisible ? "/og/mygirlfirends.jpg" : "/og/home.jpg"}
+  ogImageAlt={isVisible ? "แฟนของผม · My girlfriend — phumitch.space" : "phumitch.space"}
   noindex
 >
   <div class="relative flex min-h-screen flex-col overflow-x-clip text-fg-body">
     <SiteNav />
 
-    <main id="main" class="container-apple relative z-10 flex-1 pb-24 pt-20 sm:pt-28">
+    {isVisible ? (
+      <main id="main" class="container-apple relative z-10 flex-1 pb-24 pt-20 sm:pt-28">
       <!-- ── Hero ─────────────────────────────────────────────────────── -->
       <section class="grid grid-cols-1 items-center gap-10 md:grid-cols-[1.25fr_0.75fr] md:gap-14" data-reveal>
         <div>
@@ -294,9 +296,31 @@ const facts = [
       <div class="mt-16 flex justify-center sm:mt-24" data-reveal>
         <BackHome />
       </div>
-    </main>
+      </main>
+    ) : (
+      <main id="main" class="container-apple relative z-10 flex-1 pb-24 pt-20 sm:pt-28">
+        <div class="mx-auto max-w-[560px] py-16 text-center sm:py-24">
+          <p class="eyebrow">
+            <span data-lang="th">ส่วนตัว</span>
+            <span data-lang="en">Private</span>
+          </p>
+          <h1 class="headline mt-3 text-[32px] sm:text-[44px]">
+            <span data-lang="th">หน้านี้ถูกปิดอยู่</span>
+            <span data-lang="en">This page is private</span>
+          </h1>
+          <p class="mt-4 text-[15px] leading-relaxed text-fg-muted sm:text-[17px]">
+            <span data-lang="th">เจ้าของเว็บปิดหน้านี้ไว้ชั่วคราว</span>
+            <span data-lang="en">The owner has turned this page off for now.</span>
+          </p>
+          <div class="mt-8 flex justify-center">
+            <BackHome />
+          </div>
+        </div>
+      </main>
+    )}
   </div>
 
+  {isVisible && (
   <script is:inline data-astro-rerun>
     (() => {
       const root = document.querySelector("[data-birth-date]");
@@ -329,5 +353,6 @@ const facts = [
       setText('[data-gf="countdown-age"]', turningAge);
     })();
   </script>
+  )}
 </Base>
 

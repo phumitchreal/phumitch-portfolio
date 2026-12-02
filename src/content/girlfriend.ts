@@ -10,6 +10,8 @@ export type Bi = { th: string; en: string };
 export type GirlfriendProfile = {
   /** true = ยังเป็นข้อมูลตัวอย่าง (จะแสดงป้ายเตือนบนหน้าเว็บ) */
   isPlaceholder: boolean;
+  /** false = ปิดการ์ดหน้าแรกและปิดหน้า /mygirlfirends (ข้อมูลยังอยู่ใน Supabase) */
+  isVisible: boolean;
   fullName: Bi;
   nickname: Bi;
   /** YYYY-MM-DD — ใช้คำนวณอายุและวันเกิดอัตโนมัติ */
@@ -25,6 +27,7 @@ export type GirlfriendProfile = {
 
 export const girlfriend: GirlfriendProfile = {
   isPlaceholder: true,
+  isVisible: true,
   fullName: { th: "ณัฐธิดา ใจดี", en: "Natthida Jaidee" },
   nickname: { th: "นุ่น", en: "Noon" },
   birthDate: "2003-04-18",

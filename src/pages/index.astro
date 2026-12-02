@@ -24,7 +24,9 @@ const initialProfile = await getProfile();
       <HeroMotion client:load initialProfile={initialProfile} />
       <HomeWorkShowcase client:load initialWorks={initialWorks} />
       <HomeAboutShowcase client:load initialProfile={initialProfile} />
-      <GirlfriendCard girlfriend={initialProfile.girlfriend} />
+      {initialProfile.girlfriend.isVisible !== false && (
+        <GirlfriendCard girlfriend={initialProfile.girlfriend} />
+      )}
     </main>
     <Footer />
   </div>

@@ -175,6 +175,8 @@ export function mergeGirlfriend(input?: Partial<GirlfriendProfile> | null): Girl
   return {
     ...defaultGirlfriend,
     ...src,
+    // Old records have no flag — keep them visible until explicitly turned off.
+    isVisible: src.isVisible !== false,
     fullName: { ...defaultGirlfriend.fullName, ...(src.fullName || {}) },
     nickname: { ...defaultGirlfriend.nickname, ...(src.nickname || {}) },
     hometown: { ...defaultGirlfriend.hometown, ...(src.hometown || {}) },
