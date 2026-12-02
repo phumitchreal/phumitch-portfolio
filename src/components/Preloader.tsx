@@ -39,12 +39,12 @@ export default function Preloader({ enabled = true }: { enabled?: boolean }) {
     setActive(true);
 
     const t0 = window.setTimeout(() => setPhase("loading"), 50);
-    const t1 = window.setTimeout(() => setPhase("logoOut"), 2 * 1000 + 50);
+    const t1 = window.setTimeout(() => setPhase("logoOut"), 650);
     const t2 = window.setTimeout(() => {
       setPhase("done");
       window.dispatchEvent(new CustomEvent("crinoid:preloader-done"));
-      window.setTimeout(() => setActive(false), 700);
-    }, 2 * 1000 + 750);
+      window.setTimeout(() => setActive(false), 350);
+    }, 1020);
     return () => {
       window.clearTimeout(t0);
       window.clearTimeout(t1);
@@ -70,7 +70,7 @@ export default function Preloader({ enabled = true }: { enabled?: boolean }) {
         display: "flex",
         alignItems: "center",
         justifyContent: "center",
-        transition: `opacity 0.7s cubic-bezier(.7,.2,.2,1)`,
+        transition: `opacity 0.35s cubic-bezier(.7,.2,.2,1)`,
         opacity: bgOpacity,
         zIndex: 9999,
         overflow: "hidden",
