@@ -1,0 +1,83 @@
+/* tokens.css — crinoid design system · "Apple editorial" v3
+   Light is the default theme; [data-theme="dark"] overrides the same token set.
+   Everything else (@theme map, components, pages) reads ONLY these tokens. */
+
+:root {
+  /* surfaces */
+  --bg: #fafafa;
+  --surface: #ffffff;
+  --surface-hover: #f1f1f3;
+  --surface-muted: #f1f1f3;
+  --mist: #f1f1f3;
+  --mist-strong: #e6e6ea;
+
+  /* hairlines */
+  --line: rgba(0, 0, 0, 0.08);
+  --line-strong: rgba(0, 0, 0, 0.16);
+
+  /* text scale */
+  --text: #0d0e12;
+  --text-body: #3a3c44;
+  --text-muted: #5f626c;
+  --text-dim: #6b6e78;
+
+  /* accent — Apple blue */
+  --accent: #2740e8;
+  --accent-hover: #1c32c9;
+  --accent-soft: rgba(39, 64, 232, 0.08);
+  --selection-bg: rgba(0, 113, 227, 0.18);
+  --selection-color: #0a2540;
+
+  /* elevation */
+  --shadow-card: 0 1px 3px rgba(0, 0, 0, 0.04), 0 4px 16px -8px rgba(0, 0, 0, 0.06);
+  --shadow-panel: 0 30px 80px -40px rgba(0, 0, 0, 0.4);
+  --shadow-float: 0 20px 50px -24px rgba(0, 0, 0, 0.28);
+
+  /* typography — Sukhumvit Set (self-hosted woff2); Thai-capable, with system
+     + Noto Sans Thai fallbacks for any glyph the family lacks. No other font
+     requests. */
+  --ff-body: "LINE Seed Sans TH", -apple-system, BlinkMacSystemFont, "Noto Sans Thai",
+    "Helvetica Neue", Arial, sans-serif;
+  --ff-mono: ui-monospace, "SF Mono", "Cascadia Mono", "Segoe UI Mono", "Roboto Mono", Menlo, Consolas, monospace;
+  --type-hero: clamp(4rem, 13vw, 12.25rem);
+  --type-page: clamp(2.5rem, 6vw, 3.5rem);
+  --type-h2: clamp(2rem, 4vw, 3rem);
+
+  /* motion */
+  --ease: cubic-bezier(0.16, 1, 0.3, 1);
+  --ease-soft: cubic-bezier(0.22, 1, 0.36, 1);
+  --dur-fast: 160ms;
+  --dur: 300ms;
+  --dur-slow: 600ms;
+
+  color-scheme: light;
+}
+
+[data-theme="dark"] {
+  --bg: #0a0b0e;
+  --surface: #131519;
+  --surface-hover: #1b1e24;
+  --surface-muted: #111317;
+  --mist: #15171c;
+  --mist-strong: #20232a;
+
+  --line: rgba(255, 255, 255, 0.12);
+  --line-strong: rgba(255, 255, 255, 0.24);
+
+  --text: #f3f4f6;
+  --text-body: #cfd1d8;
+  --text-muted: #9a9da8;
+  --text-dim: #858894;
+
+  --accent: #8c9bff;
+  --accent-hover: #a5b1ff;
+  --accent-soft: rgba(140, 155, 255, 0.14);
+  --selection-bg: rgba(41, 151, 255, 0.3);
+  --selection-color: #ffffff;
+
+  --shadow-card: 0 8px 30px rgba(0, 0, 0, 0.55);
+  --shadow-panel: 0 20px 60px -20px rgba(0, 0, 0, 0.7);
+  --shadow-float: 0 24px 60px -28px rgba(0, 0, 0, 0.7);
+
+  color-scheme: dark;
+}

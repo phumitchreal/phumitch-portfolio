@@ -1,0 +1,54 @@
+---
+/** Scroll reveal for every page, driven by GSAP ScrollTrigger. */
+---
+<script>
+  import gsap from "gsap";
+  import { ScrollTrigger } from "gsap/ScrollTrigger";
+  import { onPreloaderDone } from "../lib/preloader.ts";
+  gsap.registerPlugin(ScrollTrigger);
+
+  const seen = new WeakSet<Element>();
+  const reduce = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+  function collect(): Element[] {
+    const main = document.querySelector("main");
+    if (!main) return [];
+    // Islands that run their own reveal animations opt out with [data-no-reveal];
+    // GSAP mutating their DOM before React hydrates causes hydration mismatches.
+    const excluded = (el: Element) => !!el.closest("[data-no-reveal], .hero-wrap");
+    const set = new Set<Element>();
+    document.querySelectorAll("[data-reveal]").forEach((el) => { if (!excluded(el)) set.add(el); });
+    main.querySelectorAll("h1, h2").forEach((h) => { if (!excluded(h)) set.add(h); });
+    main.querySelectorAll("*").forEach((el) => {
+      if (el.children.length < 2 || el.closest("nav, footer") || excluded(el)) return;
+      if (getComputedStyle(el).display === "grid") [...el.children].forEach((c) => { if (!excluded(c)) set.add(c); });
+    });
+    return [...set].filter((el) => {
+      if (seen.has(el)) return false;
+      for (let p = el.parentElement; p; p = p.parentElement) if (set.has(p)) return false; // parent already animates
+      return true;
+    });
+  }
+
+  function run() {
+    const els = collect();
+    els.forEach((el) => seen.add(el));
+    if (!els.length) return;
+    if (reduce()) { gsap.set(els, { autoAlpha: 1, clearProps: "transform" }); return; }
+    gsap.set(els, { autoAlpha: 0, y: 32 });
+    ScrollTrigger.batch(els, {
+      start: "top 92%",
+      once: true,
+      onEnter: (batch) => gsap.to(batch, { autoAlpha: 1, y: 0, duration: 1.1, ease: "expo.out", stagger: 0.08, overwrite: true }),
+    });
+    ScrollTrigger.refresh();
+  }
+
+  function boot() {
+    const go = () => { run(); window.setTimeout(run, 700); window.setTimeout(run, 1800); }; // islands hydrate late
+    onPreloaderDone(go);
+  }
+
+  document.addEventListener("astro:page-load", boot);
+  document.addEventListener("astro:before-swap", () => ScrollTrigger.getAll().forEach((t) => t.kill()));
+</script>

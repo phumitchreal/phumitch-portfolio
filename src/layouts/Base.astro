@@ -1,0 +1,201 @@
+---
+import "../styles/global.css";
+import "../styles/motion.css";
+import Preloader from "../components/Preloader.tsx";
+import SmoothScroll from "../components/SmoothScroll.astro";
+import Reveal from "../components/Reveal.astro";
+import LanguageGate from "../components/LanguageGate.tsx";
+import TurnstileGuard from "../components/TurnstileGuard.tsx";
+import { ClientRouter } from "astro:transitions";
+
+interface Props {
+  title?: string;
+  description?: string;
+  keywords?: string;
+  ogImage?: string;
+  /** Alt text for the social preview image. Defaults to the page title. */
+  ogImageAlt?: string;
+  ogImageWidth?: number;
+  ogImageHeight?: number;
+  /** Personal / private pages can opt out of search indexing. */
+  noindex?: boolean;
+}
+const {
+  title = "Phumitch Somsri · Guitar | Vibe Coding Full-stack",
+  description = "Expert in prompting AI to build production websites · Vibe Coding ◆ Full-stack · Zexta Studio",
+  ogImage = "/works/zexta.avif",
+  ogImageAlt,
+  ogImageWidth = 1200,
+  ogImageHeight = 630,
+  noindex = false,
+} = Astro.props;
+
+/* /verify shows its own full-page dialog — the intro overlays would sit on top of it. */
+const isVerify = /^\/verify\/?$/.test(Astro.url.pathname);
+/* /admin is its own authenticated app — the intro overlays block the dashboard. */
+const isAdmin = /^\/admin\/?$/.test(Astro.url.pathname);
+
+/* Absolute URLs are required by Open Graph / Twitter cards and preferred by
+   search engines for canonical + og:url. */
+const siteOrigin = Astro.site ?? new URL("https://phumitch.space/");
+const canonicalUrl = new URL(Astro.url.pathname, siteOrigin).href;
+const ogImageUrl = new URL(ogImage, siteOrigin).href;
+const socialImageAlt = ogImageAlt ?? title;
+---
+
+<html lang="th" data-theme="light">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="generator" content={Astro.generator} />
+    {noindex ? (
+      <meta name="robots" content="noindex, nofollow" />
+    ) : (
+      <meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1" />
+    )}
+    <meta name="description" content={description} />
+    <meta name="keywords" content={Astro.props.keywords || "Graphic design, web development, Discord bots, Thai developer, Phumitch Somsri"} />
+    <meta name="author" content="Phumitch Somsri" />
+
+    <link rel="canonical" href={canonicalUrl} />
+
+    <meta property="og:title" content={title} />
+    <meta property="og:description" content={description} />
+    <meta property="og:type" content="website" />
+    <meta property="og:url" content={canonicalUrl} />
+    <meta property="og:image" content={ogImageUrl} />
+    <meta property="og:image:width" content={String(ogImageWidth)} />
+    <meta property="og:image:height" content={String(ogImageHeight)} />
+    <meta property="og:image:alt" content={socialImageAlt} />
+    <meta property="og:site_name" content="phumitch.space" />
+    <meta property="og:locale" content="th_TH" />
+    <meta property="og:locale:alternate" content="en_US" />
+
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content={title} />
+    <meta name="twitter:description" content={description} />
+    <meta name="twitter:image" content={ogImageUrl} />
+    <meta name="twitter:image:alt" content={socialImageAlt} />
+
+    <meta name="theme-color" content="#0a0b0e" media="(prefers-color-scheme: dark)" />
+    <meta name="theme-color" content="#fafafa" media="(prefers-color-scheme: light)" />
+
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link rel="icon" type="image/png" href="/favicon-96.png" />
+
+    <!-- Prefetch/DNS hints for the live data fetch on the portfolio page -->
+    <link rel="dns-prefetch" href="https://bzdsqdorqpwjkdioopzk.supabase.co" />
+    <link rel="preconnect" href="https://bzdsqdorqpwjkdioopzk.supabase.co" crossorigin />
+
+    <!-- Turnstile is only fetched when the gate actually shows (see TurnstileChallenge.tsx) -->
+    <link rel="preconnect" href="https://challenges.cloudflare.com" crossorigin />
+
+    <title>{title}</title>
+
+    <!-- Person schema — gives Google's AI a clean, citable answer to "นายภูมิทัศน์ สมศรี คือใคร?" -->
+    <script is:inline type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": "Person",
+        "name": "Phumitch Somsri",
+        "alternateName": ["Guitar", "phumitchreal", "นายภูมิทัศน์ สมศรี"],
+        "jobTitle": ["Full-stack Developer", "นักพัฒนาเว็บ Full-stack", "Graphic Designer"],
+        "birthDate": "1994-08-11",
+        "gender": "Male",
+        "nationality": "Thai",
+        "url": "https://phumitch.space/",
+        "email": "phumithasnsmsri2@gmail.com",
+        "sameAs": [
+          "https://github.com/phumitchreal",
+          "https://instagram.com/null_phumitch",
+          "https://discord.com/users/919878532228841532",
+          "https://phumitch.space"
+        ]
+      }
+    </script>
+
+    <script is:inline data-astro-rerun>
+      (function () {
+        function applyPrefs() {
+          document.documentElement.classList.add("js");
+          try {
+            // Light is the default theme; a stored choice always wins.
+            var stored = localStorage.getItem("theme");
+            var theme = stored === "dark" ? "dark" : "light";
+            document.documentElement.setAttribute("data-theme", theme);
+
+            var lang = localStorage.getItem("crinoid_lang");
+            if (lang === "th" || lang === "en") document.documentElement.lang = lang;
+          } catch (_) {}
+        }
+        applyPrefs();
+        if (!window.__prefsSwapBound) {
+          window.__prefsSwapBound = true;
+          document.addEventListener("astro:after-swap", applyPrefs);
+        }
+      })();
+    </script>
+
+    <script is:inline define:vars={{ skipBoot: isVerify || isAdmin }}>
+      try {
+        if (!skipBoot && sessionStorage.getItem("phumitch_preloader_done") !== "1") {
+          document.documentElement.setAttribute("data-boot", "1");
+          // Failsafe: if the preloader island never hydrates or its timeline stalls,
+          // lift the overlay instead of leaving the whole page blocked.
+          window.setTimeout(function () {
+            if (!document.documentElement.hasAttribute("data-boot")) return;
+            document.documentElement.removeAttribute("data-boot");
+            window.dispatchEvent(new CustomEvent("crinoid:preloader-done"));
+          }, 3000);
+        }
+      } catch (_) {}
+    </script>
+
+    <ClientRouter />
+  </head>
+  <body>
+    <Preloader client:load enabled={!isVerify && !isAdmin} />
+    <LanguageGate client:load enabled={!isVerify && !isAdmin} />
+    <TurnstileGuard client:load />
+    <div class="relative z-10">
+      <slot />
+    </div>
+
+
+    <SmoothScroll />
+    <Reveal />
+
+    <script>
+      import { navigate } from "astro:transitions/client";
+
+      if (!(window as any).__extLinkBound) {
+        (window as any).__extLinkBound = true;
+        document.addEventListener("click", (e) => {
+          if (e.defaultPrevented || e.button !== 0) return;
+          if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+
+          const target = e.target instanceof Element ? e.target : null;
+          const link = target?.closest("a[href]");
+          if (!(link instanceof HTMLAnchorElement)) return;
+          if (link.hasAttribute("data-no-redirect") || link.hasAttribute("download")) return;
+
+          try {
+            const url = new URL(link.href, window.location.href);
+            if (
+              (url.protocol === "http:" || url.protocol === "https:") &&
+              url.hostname !== window.location.hostname
+            ) {
+              e.preventDefault();
+              const dest = `/redirect?url=${encodeURIComponent(link.href)}`;
+              if (typeof navigate === "function") {
+                navigate(dest);
+              } else {
+                window.location.href = dest;
+              }
+            }
+          } catch (_) {}
+        });
+      }
+    </script>
+  </body>
+</html>

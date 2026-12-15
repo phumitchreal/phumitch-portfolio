@@ -1,0 +1,153 @@
+/* motion.css — v4 surfaces and motion. Unlayered on purpose: wins over base. */
+
+/* ---- Buttons: ink, not blue ---- */
+.btn-primary { background: var(--text); color: var(--bg); }
+.btn-primary:hover { background: var(--text); color: var(--bg); transform: translateY(-2px); box-shadow: 0 12px 24px -12px color-mix(in srgb, var(--text) 55%, transparent); }
+.btn-ghost:hover { transform: translateY(-2px); }
+.btn-primary:active, .btn-ghost:active { transform: scale(0.97); }
+.btn-primary svg, .btn-ghost svg { transition: transform 0.35s var(--ease); }
+.btn-primary:hover svg:last-child, .btn-ghost:hover svg:last-child { transform: translate(2px, -2px); }
+
+.display { font-weight: 800; font-size: clamp(1.625rem, 3vw, 2.25rem); line-height: 1.2; letter-spacing: -0.025em; color: var(--text); text-wrap: balance; }
+:lang(th) .display { letter-spacing: 0; line-height: 1.3; }
+
+/* ---- Floating nav — always pinned, never hides on scroll ---- */
+.site-header { position: fixed; inset: 0.75rem 0 auto; z-index: 50; }
+.nav-pill {
+  border: 1px solid transparent; border-radius: 999px;
+  transition: background-color 0.4s var(--ease), border-color 0.4s var(--ease), box-shadow 0.4s var(--ease);
+}
+.site-header[data-scrolled] .nav-pill {
+  background: color-mix(in srgb, var(--surface) 78%, transparent);
+  -webkit-backdrop-filter: saturate(180%) blur(18px); backdrop-filter: saturate(180%) blur(18px);
+  border-color: var(--line);
+  box-shadow: 0 12px 32px -18px rgba(0, 0, 0, 0.3);
+}
+.nav-indicator {
+  position: absolute; top: 0; left: 0; height: 100%; width: 0; border-radius: 999px;
+  background: var(--mist); opacity: 0; pointer-events: none;
+  transition: transform 0.45s var(--ease), width 0.45s var(--ease), opacity 0.25s var(--ease);
+}
+a[data-nav-link][aria-current="page"] { background: transparent; }
+
+/* ---- Hero greeting: masked roll ---- */
+.greet { display: grid; overflow: hidden; }
+.greet > * { grid-area: 1 / 1; }
+/* Hide the other greetings before GSAP takes over. Use opacity, never a CSS
+   transform: GSAP reads transforms and would bake in a px offset that collides
+   with its yPercent roll, making the words overlap. */
+.greet > .hero__word:not(:first-child) { opacity: 0; }
+
+/* ---- Project strip ---- */
+.strip { overflow: hidden; mask-image: linear-gradient(90deg, transparent, #000 6%, #000 94%, transparent); }
+.strip__track { display: flex; width: max-content; animation: strip 45s linear infinite; }
+.strip:hover .strip__track, .strip:focus-within .strip__track { animation-play-state: paused; }
+.strip__item { flex: none; width: clamp(200px, 20vw, 264px); margin-right: 1rem; }
+@keyframes strip { to { transform: translateX(-50%); } }
+
+/* ---- Work cards ---- */
+.shot { position: relative; overflow: hidden; border-radius: 14px; background: var(--mist); box-shadow: inset 0 0 0 1px var(--line); }
+.shot > img, .shot > .shot__mono { width: 100%; height: 100%; object-fit: cover; transition: transform 0.9s var(--ease); }
+.shot::after { content: ""; position: absolute; inset: 0; border-radius: inherit; box-shadow: inset 0 0 0 1px var(--line); pointer-events: none; }
+.card:hover .shot > img, .card:focus-visible .shot > img { transform: scale(1.05); }
+.card__go { display: grid; place-items: center; width: 32px; height: 32px; flex: none; border-radius: 999px; border: 1px solid var(--line-strong); color: var(--text); transition: background-color 0.35s var(--ease), color 0.35s var(--ease), transform 0.5s var(--ease); }
+a.card:hover .card__go, a.card:focus-visible .card__go { background: var(--text); color: var(--bg); transform: rotate(45deg); }
+
+/* Featured cover grows into place as it scrolls in (where supported). */
+@supports (animation-timeline: view()) {
+  @media (prefers-reduced-motion: no-preference) {
+    .grow-in { animation: grow-in linear both; animation-timeline: view(); animation-range: entry 0% cover 40%; }
+    @keyframes grow-in { from { scale: 0.9; } to { scale: 1; } }
+  }
+}
+
+/* ---- Page + theme transitions ---- */
+::view-transition-old(root) { animation: 0.22s ease-out both page-out; }
+::view-transition-new(root) { animation: 0.55s var(--ease) 0.08s both page-in; }
+@keyframes page-out { to { opacity: 0; } }
+@keyframes page-in { from { opacity: 0; transform: translateY(14px); } }
+html.theme-switching::view-transition-old(root) { animation: none; }
+html.theme-switching::view-transition-new(root) { animation: 0.6s var(--ease) both theme-wipe; }
+@keyframes theme-wipe { from { clip-path: circle(0 at var(--tx) var(--ty)); } to { clip-path: circle(150% at var(--tx) var(--ty)); } }
+
+@media (prefers-reduced-motion: reduce) {
+  .site-header, .nav-indicator, .shot > img, .card__go { transition: none; }
+  .strip__track { animation: none; }
+  .strip { overflow-x: auto; }
+  ::view-transition-old(root), ::view-transition-new(root) { animation: none; }
+}
+
+/* ---- Compact layout ---- */
+.container-apple { max-width: 1040px; }
+.site-header .container-apple { max-width: 880px; }
+.page-title { font-size: clamp(1.875rem, 4vw, 2.5rem); }
+
+/* ---- Home hero ---- */
+.hero { display: grid; gap: 3rem; align-items: center; }
+.hero__copy { text-align: center; }
+.hero__greet { cursor: pointer; justify-items: center; width: 100%; font-size: 1.125rem; line-height: 1.6; color: var(--text-muted); }
+.hero__nick { display: block; font-size: clamp(3.5rem, 8vw, 6rem); font-weight: 800; line-height: 1.2; margin-bottom: -0.14em; color: var(--text); }
+.hero__full { display: block; font-size: 1.375rem; font-weight: 700; color: var(--text); }
+.hero__actions { margin-top: 1.75rem; display: flex; flex-wrap: wrap; gap: 0.5rem; justify-content: center; }
+.stage { display: block; min-width: 0; }
+.stage__tilt { position: relative; display: block; }
+.stage__block { position: absolute; inset: 0; border-radius: 20px; background: #2740e8; rotate: 0deg; transform: rotate(3.5deg); }
+.stage__frame { position: relative; display: block; aspect-ratio: 16 / 10; overflow: hidden; border-radius: 20px; background: var(--mist); box-shadow: var(--shadow-float); }
+.stage__frame img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: top; }
+.stage__frame img:not(:first-child) { visibility: hidden; }
+.stage__mascot { position: absolute; right: 7%; width: 112px; top: -94px; }
+.stage__names { display: grid; margin-top: 1.5rem; font-size: 0.8125rem; color: var(--text-dim); }
+.stage__name { grid-area: 1 / 1; }
+.stage__name:not(:first-child) { visibility: hidden; }
+@media (prefers-reduced-motion: reduce) { .hero__word:not(:first-child) { visibility: hidden; } }
+/* Hero copy enters with CSS only. It must never depend on React hydration or
+   GSAP, otherwise slow/failed JS leaves the headline and buttons invisible. */
+.hero-wrap [data-in] { animation: riseIn 0.9s var(--ease) backwards; }
+.hero__copy > [data-in]:nth-child(1) { animation-delay: 0.05s; }
+.hero__copy > [data-in]:nth-child(2) { animation-delay: 0.13s; }
+.hero__copy > [data-in]:nth-child(3) { animation-delay: 0.21s; }
+.hero-wrap > [data-in] { animation-delay: 0.3s; }
+@media (prefers-reduced-motion: reduce) { .hero-wrap [data-in] { animation: none; } }
+@media (min-width: 900px) {
+  .hero { grid-template-columns: 0.8fr 1.2fr; gap: 4rem; }
+  .hero__copy { text-align: left; }
+  .hero__greet { justify-items: start; }
+  .hero__actions { justify-content: flex-start; }
+}
+/* One faint grid behind the hero. */
+.hero-wrap { isolation: isolate; }
+.hero-wrap::before { content: ""; position: absolute; inset: 0; z-index: -1; pointer-events: none;
+  background-image: radial-gradient(var(--line-strong) 1px, transparent 1px); background-size: 24px 24px;
+  -webkit-mask-image: radial-gradient(70% 60% at 70% 30%, #000, transparent); mask-image: radial-gradient(70% 60% at 70% 30%, #000, transparent); }
+.hero__greet { font-size: 1.5rem; font-weight: 700; color: var(--accent); }
+.hero__nick { font-size: clamp(4.5rem, 11vw, 8.5rem); }
+@media (max-width: 899px) { .stage { margin-top: 5rem; } }
+
+/* ---- Boot screen ---- */
+.boot { position: fixed; inset: 0; z-index: 9999; display: none; place-items: center; background: var(--bg); }
+html[data-boot] .boot { display: grid; }
+.boot__inner { display: grid; justify-items: center; }
+.boot__label { margin-top: 1.25rem; font-size: 0.9375rem; font-weight: 700; letter-spacing: -0.01em; color: var(--text); }
+.boot__bar { margin-top: 1.5rem; width: 148px; height: 2px; border-radius: 2px; background: var(--line); overflow: hidden; }
+.boot__fill { display: block; height: 100%; background: var(--accent); transform-origin: left; }
+.boot__count { margin-top: 0.75rem; font-size: 0.75rem; color: var(--text-dim); font-variant-numeric: tabular-nums; }
+html[data-boot] body { overflow: hidden; }
+
+/* ---- Home hero artwork ---- */
+.art { position: relative; width: min(100%, 520px); margin-inline: auto; aspect-ratio: 1 / 1.1; }
+.art__p1, .art__p2, .art__p3 { position: absolute; inset: 0; }
+.art__p2 { display: flex; justify-content: center; align-items: flex-end; }
+.art__disc { position: absolute; left: 10%; width: 80%; aspect-ratio: 1; bottom: 6%; border-radius: 50%; background: radial-gradient(circle at 30% 25%, #4a63ff, #2740e8 60%); }
+.art__ring { position: absolute; left: 1%; width: 98%; aspect-ratio: 1; bottom: 0; }
+.art__ring-spin { width: 100%; height: 100%; border-radius: 50%; border: 1.5px dashed var(--line-strong); }
+.art__shadow { position: absolute; left: 30%; width: 40%; height: 3.2%; bottom: 4%; border-radius: 50%; background: rgba(8, 12, 40, 0.28); filter: blur(7px); }
+.art__char { height: 97%; width: auto; margin-bottom: 1.5%; }
+.art__chip { position: absolute; display: inline-flex; align-items: center; gap: 0.5rem; padding: 0.5rem 0.875rem; border-radius: 99px; background: var(--surface); box-shadow: var(--shadow-float); border: 1px solid var(--line); font-size: 13px; font-weight: 700; color: var(--text); white-space: nowrap; }
+.art__chip i { width: 8px; height: 8px; border-radius: 99px; background: #2740e8; }
+.art__spark { position: absolute; }
+html[data-theme="dark"] .art__char { filter: drop-shadow(0 0 1.5px rgba(255, 255, 255, 0.7)); }
+@media (max-width: 899px) { .hero { gap: 2.5rem; } .art { width: min(100%, 400px); } .art__chip { font-size: 12px; padding: 0.4rem 0.7rem; } }
+/* ---- Boot character ---- */
+.boot__stage { position: relative; display: grid; place-items: end center; width: 150px; height: 190px; }
+.boot__disc { position: absolute; bottom: 0; width: 150px; height: 150px; border-radius: 50%; background: #2740e8; }
+.boot__logo { position: relative; height: 190px; width: auto; }

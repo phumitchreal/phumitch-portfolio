@@ -1,0 +1,52 @@
+{
+  "name": "crinoid",
+  "type": "module",
+  "version": "0.0.1",
+  "engines": {
+    "node": ">=22.12.0"
+  },
+  "scripts": {
+    "dev": "astro dev",
+    "build": "astro build",
+    "preview": "astro preview",
+    "astro": "astro",
+    "test:turnstile": "node scripts/test-turnstile.mjs",
+    "check:edge": "node scripts/check-edge.mjs"
+  },
+  "dependencies": {
+    "@jsquash/avif": "^2.1.1",
+    "@phosphor-icons/react": "^2.1.10",
+    "@supabase/supabase-js": "^2.119.2",
+    "@tailwindcss/vite": "^4.3.3",
+    "@thesvg/react": "^3.3.7",
+    "@types/react": "^19.3.0",
+    "@types/react-dom": "^19.3.0",
+    "astro": "^7.3.3",
+    "framer-motion": "12.23.24",
+    "gsap": "^3.15.1",
+    "lenis": "^1.3.27",
+    "motion-dom": "12.23.23",
+    "ogl": "^1.0.11",
+    "react": "^19.3.0",
+    "react-dom": "^19.3.0",
+    "tailwindcss": "^4.3.3"
+  },
+  "allowScripts": {
+    "esbuild": true
+  },
+  "devDependencies": {
+    "@astrojs/check": "^0.9.10",
+    "@astrojs/react": "^6.0.6",
+    "@astrojs/sitemap": "^3.7.6",
+    "@astrojs/tailwind": "^6.0.2",
+    "sharp": "^0.35.4",
+    "typescript": "^5.9.3"
+  },
+  "description": "Editorial personal portfolio — **Astro 7 + React 19 islands + Framer Motion 12** — dark-first with a working light theme, bilingual TH/EN.",
+  "main": "index.js",
+  "keywords": [],
+  "overrides": {
+    "motion-dom": "12.23.23",
+    "motion-utils": "12.23.6"
+  }
+}

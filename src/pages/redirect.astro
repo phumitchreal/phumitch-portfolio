@@ -1,0 +1,175 @@
+---
+import Base from "../layouts/Base.astro";
+import SiteNav from "../components/SiteNav.astro";
+import Footer from "../components/Footer.astro";
+---
+
+<Base
+  title="Redirecting… | Phumitch Somsri"
+  description="Leaving phumitch.space to an external destination."
+  noindex={true}
+>
+  <div class="relative flex min-h-[100dvh] flex-col text-fg-body">
+    <SiteNav />
+    <main
+      id="main"
+      class="relative z-10 flex flex-1 items-center justify-center px-6 py-24 sm:px-8"
+    >
+      <div
+        id="redirect-card"
+        class="w-full max-w-[560px] rounded-[28px] border border-[var(--line)] bg-[var(--surface)] p-7 shadow-[var(--shadow-card)] transition-[opacity,transform] duration-[250ms] ease-[var(--ease)] sm:p-10"
+      >
+        <div class="inline-flex items-center gap-2 rounded-full border border-[var(--line)] bg-[var(--bg)] px-3.5 py-1.5 text-[12px] font-medium tracking-[0.12em] uppercase text-[var(--text-muted)]">
+          <span class="size-1.5 rounded-full bg-[var(--accent)] animate-pulse" aria-hidden="true"></span>
+          <span data-lang="en">External Link</span>
+          <span data-lang="th">ลิงก์ภายนอก</span>
+        </div>
+
+        <h1 class="mt-6 text-[28px] font-semibold tracking-[-0.03em] leading-[1.15] text-[var(--text)] sm:text-[34px]">
+          <span data-lang="en">Leaving phumitch.space</span>
+          <span data-lang="th">กำลังออกจาก phumitch.space</span>
+        </h1>
+
+        <p class="mt-2.5 text-[15px] leading-[1.65] text-[var(--text-muted)]">
+          <span data-lang="en">
+            You are being redirected to an external website. If it doesn’t open automatically, use the button below.
+          </span>
+          <span data-lang="th">
+            ระบบกำลังพาคุณไปยังเว็บไซต์ภายนอก หากไม่เปลี่ยนหน้าอัตโนมัติสามารถกดปุ่มด้านล่างได้
+          </span>
+        </p>
+
+        <div class="mt-6 rounded-2xl border border-[var(--line)] bg-[var(--bg)] px-4 py-3.5">
+          <p class="text-[11px] font-medium tracking-[0.1em] uppercase text-[var(--text-dim)]">
+            <span data-lang="en">Destination</span>
+            <span data-lang="th">ปลายทาง</span>
+          </p>
+          <p
+            id="redirect-host"
+            class="mt-1 truncate font-mono text-[14px] font-medium text-[var(--text)]"
+          >
+            /
+          </p>
+          <p
+            id="redirect-url"
+            class="mt-0.5 truncate font-mono text-[12px] text-[var(--text-dim)]"
+          >
+            /
+          </p>
+          <div class="mt-3 h-1 w-full overflow-hidden rounded-full bg-[var(--line)]">
+            <div
+              id="redirect-progress"
+              class="h-full w-full origin-left scale-x-0 rounded-full bg-[var(--accent)] transition-transform duration-[1100ms] ease-linear"
+            ></div>
+          </div>
+        </div>
+
+        <div class="mt-8 flex flex-wrap items-center gap-3 border-t border-[var(--line)] pt-6">
+          <a
+            id="redirect-continue"
+            href="/"
+            rel="noopener noreferrer"
+            class="btn-primary"
+          >
+            <span data-lang="en">Continue now</span>
+            <span data-lang="th">ไปต่อเลย</span>
+          </a>
+          <button
+            id="redirect-cancel"
+            type="button"
+            class="btn-ghost cursor-pointer"
+          >
+            <span data-lang="en">Cancel</span>
+            <span data-lang="th">ยกเลิก</span>
+          </button>
+        </div>
+      </div>
+    </main>
+    <Footer />
+  </div>
+
+  <script is:inline>
+    (function () {
+      let timerId = null;
+
+      function initRedirect() {
+        if (timerId) {
+          clearTimeout(timerId);
+          timerId = null;
+        }
+
+        const params = new URLSearchParams(window.location.search);
+        const raw = params.get("url") || "";
+        let target = "/";
+        let hostLabel = "/";
+
+        if (/^https?:\/\//i.test(raw)) {
+          try {
+            const parsed = new URL(raw);
+            if (parsed.protocol === "http:" || parsed.protocol === "https:") {
+              target = parsed.href;
+              hostLabel = parsed.hostname.replace(/^www\./, "");
+            }
+          } catch {
+            target = "/";
+          }
+        }
+
+        const cardEl = document.getElementById("redirect-card");
+        const progressEl = document.getElementById("redirect-progress");
+        const hostEl = document.getElementById("redirect-host");
+        const urlEl = document.getElementById("redirect-url");
+        const continueEl = document.getElementById("redirect-continue");
+        const cancelEl = document.getElementById("redirect-cancel");
+
+        function leaveToTarget() {
+          if (timerId) {
+            clearTimeout(timerId);
+            timerId = null;
+          }
+          if (cardEl) {
+            cardEl.style.opacity = "0";
+            cardEl.style.transform = "translateY(-8px) scale(0.985)";
+          }
+          setTimeout(function () {
+            window.location.replace(target);
+          }, 250);
+        }
+
+        if (hostEl) hostEl.textContent = hostLabel;
+        if (urlEl) urlEl.textContent = target;
+        if (continueEl) {
+          continueEl.setAttribute("href", target);
+          continueEl.onclick = function (e) {
+            if (target !== "/") {
+              e.preventDefault();
+              leaveToTarget();
+            }
+          };
+        }
+
+        if (cancelEl) {
+          cancelEl.onclick = function () {
+            if (timerId) clearTimeout(timerId);
+            if (window.history.length > 1) {
+              window.history.back();
+            } else {
+              window.location.replace("/");
+            }
+          };
+        }
+
+        if (target !== "/") {
+          if (progressEl) {
+            requestAnimationFrame(function () {
+              progressEl.style.transform = "scaleX(1)";
+            });
+          }
+          timerId = setTimeout(leaveToTarget, 1100);
+        }
+      }
+
+      document.addEventListener("astro:page-load", initRedirect);
+    })();
+  </script>
+</Base>

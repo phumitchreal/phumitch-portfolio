@@ -1,0 +1,21 @@
+---
+import { HouseIcon as House } from "@phosphor-icons/react";
+
+interface Props {
+  class?: string;
+}
+
+const { class: className = "" } = Astro.props;
+---
+
+<a
+  href="/"
+  class:list={[
+    "btn-ghost h-9 px-4 text-[13px]",
+    className,
+  ]}
+>
+  <House size={14} weight="bold" className="shrink-0" />
+  <span data-lang="en">Back to Home</span>
+  <span data-lang="th">กลับหน้าแรก</span>
+</a>

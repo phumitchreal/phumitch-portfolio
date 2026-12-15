@@ -1,0 +1,404 @@
+@import "tailwindcss";
+@custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
+@import "./fonts.css";
+@import "./tokens.css";
+@import "./girlfriend.css";
+
+/* Tailwind 4 theme map — utilities resolve to the runtime tokens above,
+   so one `data-theme` flip repaints the entire site. */
+@theme {
+  --color-bg: var(--bg);
+  --color-surface: var(--surface);
+  --color-surface-hover: var(--surface-hover);
+  --color-surface-muted: var(--surface-muted);
+  --color-mist: var(--mist);
+  --color-mist-strong: var(--mist-strong);
+  --color-line: var(--line);
+  --color-line-strong: var(--line-strong);
+  --color-fg: var(--text);
+  --color-fg-body: var(--text-body);
+  --color-fg-muted: var(--text-muted);
+  --color-fg-dim: var(--text-dim);
+  --color-accent: var(--accent);
+  --color-accent-hover: var(--accent-hover);
+
+  --font-body: var(--ff-body);
+  --font-mono: var(--ff-mono);
+
+  --container-shell: 1200px;
+  --container-page: 800px;
+  --container-hero: 640px;
+
+  --ease-apple: var(--ease);
+}
+
+@layer base {
+  html {
+    scroll-behavior: smooth;
+    /* Fixed 48px glass bar — anchor targets stop just below it. */
+    scroll-padding-top: 4.5rem;
+    scrollbar-width: thin;
+    scrollbar-color: var(--line-strong) transparent;
+  }
+  body {
+    background: var(--bg);
+    color: var(--text-body);
+    font-family: var(--ff-body);
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    text-rendering: optimizeLegibility;
+    font-feature-settings: "kern" 1;
+    line-height: 1.65;
+    transition: background-color var(--dur) var(--ease), color var(--dur) var(--ease);
+  }
+
+  :lang(th) {
+    line-height: 1.75;
+    word-break: keep-all;
+    overflow-wrap: break-word;
+  }
+
+  ::selection { background: var(--selection-bg); color: var(--selection-color); }
+
+  /* Language switching — static content carries both scripts, CSS shows the active one. */
+  [data-lang] { display: none; }
+  html[lang="en"] [data-lang="en"],
+  html[lang="th"] [data-lang="th"] { display: revert; }
+
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+
+  ::-webkit-scrollbar { width: 8px; height: 8px; }
+  ::-webkit-scrollbar-thumb { background: var(--line-strong); border-radius: 999px; }
+}
+
+/* LangToggle active state — pure CSS, no React state involved */
+html[lang="en"] [data-act="en"],
+html[lang="th"] [data-act="th"] {
+  background: var(--text);
+  color: var(--bg);
+  text-decoration: none;
+}
+
+/* Navbar — current page. Same values as the Tailwind classes on the active
+   link; aria-current is also set by the SiteNav sync script so the active
+   state survives client-side navigation (view transitions persist the layout). */
+a[data-nav-link][aria-current="page"] {
+  background: var(--mist);
+  color: var(--text);
+  font-weight: 600;
+}
+
+/* ---- Layout & surface primitives ---- */
+.container-apple {
+  width: calc(100% - 2rem);
+  max-width: 1200px;
+  margin-inline: auto;
+}
+@media (min-width: 640px) {
+  .container-apple { width: calc(100% - 3rem); }
+}
+
+.glass {
+  -webkit-backdrop-filter: saturate(180%) blur(20px);
+  backdrop-filter: saturate(180%) blur(20px);
+  background: color-mix(in srgb, var(--bg) 78%, transparent);
+}
+
+.headline {
+  font-weight: 600;
+  letter-spacing: -0.035em;
+  line-height: 1.1;
+  color: var(--text);
+  text-wrap: balance;
+}
+
+/* ---- Buttons ---- */
+.btn-primary,
+.btn-ghost {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.4rem;
+  height: 2.75rem;
+  padding-inline: 1.35rem;
+  border-radius: 999px;
+  font-size: 0.9375rem;
+  font-weight: 500;
+  line-height: 1;
+  white-space: nowrap;
+  transition: background-color var(--dur-fast) var(--ease),
+    color var(--dur-fast) var(--ease),
+    border-color var(--dur-fast) var(--ease),
+    transform var(--dur-fast) var(--ease);
+}
+.btn-primary {
+  background: var(--accent);
+  color: #fff;
+}
+.btn-primary:hover {
+  background: var(--accent-hover);
+  transform: translateY(-1px);
+  box-shadow: var(--shadow-card);
+}
+
+/* Site-nav GitHub pill — compact, Apple-like; the defaults above are the
+   hero-scale size used by the big `/portfolio` CTA. */
+header .btn-primary {
+  height: 1.5rem;          /* 24px — same band as the desktop nav pills */
+  padding-inline: 0.5rem;
+  font-size: 0.6875rem;    /* 11px */
+}
+
+/* Sheet button — tighter than the default 2.75rem row height. */
+[data-nav-menu] .btn-primary {
+  height: 2rem;            /* 32px */
+  padding-inline: 1rem;
+  font-size: 0.8125rem;    /* 13px */
+}
+.btn-ghost {
+  border: 1px solid var(--line-strong);
+  background: transparent;
+  color: var(--text);
+}
+.btn-ghost:hover {
+  background: var(--surface-hover);
+  border-color: var(--line-strong);
+  transform: translateY(-1px);
+}
+.btn-primary:active,
+.btn-ghost:active { transform: scale(0.98); }
+
+/* ---- Editorial type system ---- */
+.eyebrow {
+  font-size: 0.875rem;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  color: var(--accent);
+}
+.hero-title {
+  font-family: var(--ff-body);
+  font-weight: 600;
+  font-size: var(--type-hero);
+  line-height: 0.95;
+  letter-spacing: -0.045em;
+  text-wrap: balance;
+  color: var(--text);
+}
+.page-title {
+  font-family: var(--ff-body);
+  font-weight: 600;
+  font-size: var(--type-page);
+  line-height: 1.05;
+  letter-spacing: -0.035em;
+  text-wrap: balance;
+  color: var(--text);
+}
+.section-title {
+  font-family: var(--ff-body);
+  font-weight: 600;
+  font-size: var(--type-h2);
+  line-height: 1.08;
+  letter-spacing: -0.035em;
+  text-wrap: balance;
+  color: var(--text);
+}
+.section-editorial {
+  padding-block: clamp(4rem, 8vw, 7rem);
+  border-top: 1px solid var(--line);
+}
+.lede {
+  max-width: 640px;
+  font-size: clamp(1rem, 1.6vw, 1.125rem);
+  line-height: 1.7;
+  color: var(--text-muted);
+}
+
+/* ---- Legal prose ---- */
+.prose-editorial {
+  display: flex;
+  flex-direction: column;
+  gap: 0.875rem;
+  font-size: 0.9375rem;
+  line-height: 1.8;
+  color: var(--text-body);
+}
+.prose-editorial section {
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+  border: 1px solid var(--line);
+  border-radius: 20px;
+  background: var(--surface);
+  padding: 1.5rem;
+}
+.prose-editorial h2 {
+  font-size: 1.0625rem;
+  font-weight: 600;
+  letter-spacing: -0.015em;
+  color: var(--text);
+}
+.prose-editorial code {
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--mist);
+  padding: 0.1em 0.4em;
+  font-family: var(--ff-mono);
+  font-size: 0.85em;
+  color: var(--text);
+}
+
+/* ---- Now playing equalizer (song card) ---- */
+.eq {
+  display: inline-flex;
+  align-items: flex-end;
+  gap: 2px;
+  height: 10px;
+}
+.eq span {
+  width: 2px;
+  border-radius: 1px;
+  background: var(--accent);
+  animation: eq 900ms var(--ease) infinite;
+}
+.eq span:nth-child(2) { animation-delay: 150ms; }
+.eq span:nth-child(3) { animation-delay: 300ms; }
+@keyframes eq {
+  0%, 100% { height: 30%; }
+  50% { height: 100%; }
+}
+
+/* ---- ZT sticker (avatar) ---- */
+.zt-icon { mix-blend-mode: normal; }
+html[data-theme="dark"] .zt-icon { mix-blend-mode: lighten; }
+
+/* ---- Theme toggle icon swap ---- */
+.theme-toggle .theme-icon { display: none; }
+html[data-theme="dark"] .theme-toggle .theme-icon--sun { display: block; }
+html[data-theme="light"] .theme-toggle .theme-icon--moon { display: block; }
+
+/* Fallback: if JS fails, astro-island ssr content should still be visible */
+astro-island[ssr] { display: contents; }
+
+/* ---- Load-in entrance (hero) ---- */
+@keyframes riseIn {
+  from { opacity: 0; transform: translateY(16px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+.reveal { animation: riseIn 0.9s var(--ease) backwards; }
+.reveal-1 { animation-delay: 0.07s; }
+.reveal-2 { animation-delay: 0.14s; }
+.reveal-3 { animation-delay: 0.21s; }
+.reveal-4 { animation-delay: 0.28s; }
+.reveal-5 { animation-delay: 0.35s; }
+
+.page-hero .eyebrow { animation: riseIn 0.7s var(--ease) backwards 0.02s; }
+.page-hero h1 { animation: riseIn 0.8s var(--ease) backwards 0.08s; }
+.page-hero .lede { animation: riseIn 0.8s var(--ease) backwards 0.15s; }
+
+.prose-editorial > section { animation: riseIn 0.7s var(--ease) backwards; }
+.prose-editorial > section:nth-child(1) { animation-delay: 0.05s; }
+.prose-editorial > section:nth-child(2) { animation-delay: 0.12s; }
+.prose-editorial > section:nth-child(3) { animation-delay: 0.19s; }
+.prose-editorial > section:nth-child(4) { animation-delay: 0.26s; }
+.prose-editorial > section:nth-child(5) { animation-delay: 0.33s; }
+.prose-editorial > section:nth-child(6) { animation-delay: 0.4s; }
+
+/* ---- Scroll reveal — opacity + translate only, so it stays on the compositor ---- */
+/* Static markup: GSAP (Reveal.astro) drives these. */
+html.js [data-reveal] { opacity: 0; }
+/* React islands opt out of GSAP (data-no-reveal) so it never mutates their DOM
+   before hydration. They stay visible by default and, where supported, fade up
+   with a CSS scroll-driven animation — no JS observer or timer that could fire
+   late and leave cards hidden. */
+html.js [data-no-reveal] [data-reveal] { opacity: 1; }
+@keyframes reveal-up {
+  from { opacity: 0; transform: translateY(24px); visibility: visible; }
+  to { opacity: 1; transform: none; visibility: visible; }
+}
+@supports (animation-timeline: view()) {
+  @media (prefers-reduced-motion: no-preference) {
+    html.js [data-no-reveal] [data-reveal] {
+      animation: reveal-up linear both;
+      animation-timeline: view();
+      animation-range: entry 0% cover 30%;
+    }
+  }
+}
+@media (prefers-reduced-motion: reduce) { html.js [data-reveal] { opacity: 1; } }
+
+/* ---- Portfolio work grid ---- */
+.work-cover-frame {
+  position: relative;
+  width: 100%;
+  overflow: hidden;
+}
+.work-cover-media {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  transition: transform var(--dur-slow) var(--ease);
+  will-change: transform;
+}
+.work-tile:hover .work-cover-media,
+.work-tile:focus-visible .work-cover-media { transform: scale(1.045); }
+
+/* Tokenized cover fallback — soft mist wash + monogram. */
+.work-cover {
+  height: 100%;
+  width: 100%;
+  overflow: hidden;
+  position: relative;
+  background:
+    radial-gradient(130% 120% at 16% 8%, color-mix(in srgb, var(--accent) var(--cover-accent, 26%), transparent) 0%, transparent 58%),
+    linear-gradient(150deg, var(--mist-strong) 0%, var(--mist) 70%);
+}
+.work-cover__mono {
+  position: absolute;
+  right: -0.05em;
+  bottom: -0.24em;
+  font-family: var(--ff-body);
+  font-weight: 700;
+  font-size: clamp(3.5rem, 18vw, 8rem);
+  line-height: 0.8;
+  letter-spacing: -0.05em;
+  color: color-mix(in srgb, var(--text) 12%, transparent);
+  user-select: none;
+  pointer-events: none;
+}
+
+/* ---- Design artwork slideshow ---- */
+@keyframes design-slide-in {
+  from { opacity: 0; transform: scale(1.015); }
+  to { opacity: 1; transform: none; }
+}
+.design-slide {
+  animation: design-slide-in 0.55s var(--ease) both;
+}
+@media (prefers-reduced-motion: reduce) {
+  .design-slide { animation: none; }
+}
+
+/* Reduced motion — respect it everywhere */
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto; }
+  .eq span { animation: none; height: 60%; }
+  .reveal,
+  .page-hero .eyebrow,
+  .page-hero h1,
+  .page-hero .lede,
+  .prose-editorial > section {
+    animation: none;
+    opacity: 1;
+    filter: none;
+    transform: none;
+  }
+  html.js [data-reveal] {
+    opacity: 1;
+    translate: none;
+    transition: none;
+  }
+  .work-cover-media { transition: none; }
+  .work-tile:hover .work-cover-media,
+  .work-tile:focus-visible .work-cover-media { transform: none; }
+}
