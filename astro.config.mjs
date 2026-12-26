@@ -19,5 +19,10 @@ export default defineConfig({
   },
   vite: {
     plugins: [tailwindcss()],
+    // `astro check` and `astro build` get their own cache. Sharing it with a running dev
+    // server overwrites its libraries, and pages lose their JavaScript (504 Outdated Optimize Dep).
+    cacheDir: process.argv.some((arg) => arg === "check" || arg === "build")
+      ? "node_modules/.vite-build"
+      : "node_modules/.vite",
   },
 });

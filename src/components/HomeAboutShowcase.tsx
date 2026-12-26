@@ -1,6 +1,7 @@
-import React, { useState, useEffect } from "react";
+import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { ArrowUpRightIcon as ArrowUpRight } from "@phosphor-icons/react";
-import { dicts } from "../i18n.ts";
+import { L, dicts } from "../i18n.ts";
+import { onScrollFrame, span } from "../lib/scrollScene.ts";
 import { defaultProfile, type DBProfile } from "../lib/portfolioData.ts";
 
 interface HomeAboutShowcaseProps {
@@ -9,6 +10,7 @@ interface HomeAboutShowcaseProps {
 
 export default function HomeAboutShowcase({ initialProfile }: HomeAboutShowcaseProps) {
   const [profile, setProfile] = useState<DBProfile>(initialProfile || defaultProfile);
+  const grid = useRef<HTMLDivElement>(null);
   const { en, th } = dicts;
 
   useEffect(() => {
@@ -76,7 +78,6 @@ export default function HomeAboutShowcase({ initialProfile }: HomeAboutShowcaseP
     {
       en: [en.personal.status[0], profile.personal.status?.[0] || en.personal.status[1]],
       th: [th.personal.status[0], profile.personal.status?.[1] || th.personal.status[1]],
-      isStatus: true,
     },
     {
       en: [en.personal.location[0], profile.personal.location[0]],
@@ -92,74 +93,81 @@ export default function HomeAboutShowcase({ initialProfile }: HomeAboutShowcaseP
     },
   ];
 
+  // Tiles start at different depths and settle into the grid as it scrolls in.
+  useEffect(
+    () =>
+      onScrollFrame(() => {
+        const el = grid.current;
+        if (!el) return;
+        const vh = window.innerHeight;
+        const p = span(el.getBoundingClientRect().top, vh, vh * 0.25);
+        el.style.setProperty("--settle", (1 - Math.pow(1 - p, 3)).toFixed(4));
+      }),
+    []
+  );
+
+  const drop = (px: number) => ({ "--drop": px }) as CSSProperties;
+  const skills = profile.what_i_do.slice(0, 3).map((item) => {
+    const [enTitle, ...enRest] = item.en.split(" · ");
+    const [thTitle, ...thRest] = item.th.split(" · ");
+    return { title: { en: enTitle, th: thTitle }, list: { en: enRest.join(", "), th: thRest.join(", ") } };
+  });
+
   return (
-    <section id="about" className="pb-16 sm:pb-24" data-no-reveal>
-      <div className="container-apple grid gap-8 md:grid-cols-[280px_1fr] md:gap-12">
-        <div data-reveal className="mx-auto w-full max-w-[280px] md:self-start">
-          <div className="card">
-            <div className="shot aspect-[4/5]">
-              <img
-                src={profile.about?.photo_url || "/about-photo.avif"}
-                alt={`${profile.personal.fullName[1]} (${profile.personal.nickname[1]}) — ${profile.personal.fullName[0]}`}
-                style={{ objectPosition: "center 30%" }}
-                loading="lazy"
-              />
+    <section id="about" className="bento-section" data-no-reveal>
+      <div className="container-apple">
+        <h2 className="bento__title">
+          <L en="Get to know me" th="รู้จักผมให้มากขึ้น" />
+        </h2>
+
+        <div ref={grid} className="bento">
+          <div className="tile tile--photo" style={drop(60)}>
+            <img
+              src={profile.about?.photo_url || "/about-photo.avif"}
+              alt={`${profile.personal.fullName[1]} (${profile.personal.nickname[1]}) — ${profile.personal.fullName[0]}`}
+              loading="lazy"
+            />
+            <p className="tile__caption text-[1.375rem] font-extrabold text-fg">
+              <L en={en.about.title1} th={th.about.title1} />
+            </p>
+          </div>
+
+          {skills.map((skill, i) => (
+            <div key={i} className={`tile ${i === 0 ? "tile--wide" : ""}`} style={drop([180, 280, 420][i])}>
+              <h3 className="tile__label"><L en={skill.title.en} th={skill.title.th} /></h3>
+              <p className="tile__big"><L en={skill.list.en} th={skill.list.th} /></p>
+            </div>
+          ))}
+
+          <div className="tile tile--wide" style={drop(240)}>
+            <dl className="facts">
+              {facts.map((f, i) => (
+                <div key={i}>
+                  <dt><L en={f.en[0]} th={f.th[0]} /></dt>
+                  <dd><L en={f.en[1]} th={f.th[1]} /></dd>
+                </div>
+              ))}
+            </dl>
+          </div>
+
+          <div className="tile tile--wide" style={drop(380)}>
+            <h3 className="tile__label"><L en={en.contactTitle} th={th.contactTitle} /></h3>
+            <div className="socials">
+              {profile.socials.map((s) => (
+                <a key={s.label} href={s.href} target="_blank" rel="noopener">
+                  {s.label}
+                  <ArrowUpRight size={16} />
+                </a>
+              ))}
             </div>
           </div>
         </div>
 
-        <div data-reveal>
-          <h2 className="display">
-            <span data-lang="en">{en.about.title1}</span>
-            <span data-lang="th">{th.about.title1}</span>
-          </h2>
-          <p className="mt-3 max-w-[600px] text-[15px] text-fg-body">
-            <span data-lang="en">{profile.about?.desc_en || en.about.desc}</span>
-            <span data-lang="th">{profile.about?.desc_th || th.about.desc}</span>
-          </p>
-
-          <dl className="mt-6 grid grid-cols-2 gap-x-6 border-t border-line">
-            {facts.map((f, i) => (
-              <div key={i} className="border-b border-line py-3">
-                <dt className="text-[13px] text-fg-dim">
-                  <span data-lang="en">{f.en[0]}</span>
-                  <span data-lang="th">{f.th[0]}</span>
-                </dt>
-                <dd className="mt-1 text-[14px] font-bold text-fg">
-                  <span data-lang="en">{f.en[1]}</span>
-                  <span data-lang="th">{f.th[1]}</span>
-                </dd>
-              </div>
-            ))}
-          </dl>
-
-          <ul className="mt-6 space-y-3">
-            {profile.what_i_do.slice(0, 3).map((item, i) => (
-              <li key={i}>
-                <p className="text-[14px] font-bold text-fg">
-                  <span data-lang="en">{item.en.split(" · ")[0]}</span>
-                  <span data-lang="th">{item.th.split(" · ")[0]}</span>
-                </p>
-                <p className="text-[13px] text-fg-muted">
-                  <span data-lang="en">{item.en.split(" · ").slice(1).join(", ")}</span>
-                  <span data-lang="th">{item.th.split(" · ").slice(1).join(", ")}</span>
-                </p>
-              </li>
-            ))}
-          </ul>
-
-          <div className="mt-6 flex flex-wrap gap-2">
-            <a href="/about" className="btn-primary">
-              <span data-lang="en">More about me</span>
-              <span data-lang="th">เกี่ยวกับผมเพิ่มเติม</span>
-              <ArrowUpRight size={16} weight="bold" />
-            </a>
-            {profile.socials.map((s) => (
-              <a key={s.label} href={s.href} target="_blank" rel="noopener" className="btn-ghost">
-                {s.label}
-              </a>
-            ))}
-          </div>
+        <div className="bento__more">
+          <a href="/about" className="btn-primary">
+            <L en="More about me" th="เกี่ยวกับผมเพิ่มเติม" />
+            <ArrowUpRight size={16} />
+          </a>
         </div>
       </div>
     </section>

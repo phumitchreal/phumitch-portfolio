@@ -25,22 +25,23 @@ import {
   GlobeIcon as Globe,
   RobotIcon as Robot,
   UsersIcon as Users,
-  SparkleIcon as Sparkle,
-  ShieldCheckIcon as ShieldCheck,
   UploadSimpleIcon as UploadSimple,
-  CameraIcon as Camera,
   ArrowCounterClockwiseIcon as ArrowCounterClockwise,
   PaletteIcon as Palette,
   HeartIcon as Heart,
+  type Icon,
 } from "@phosphor-icons/react";
 import { supabase } from "../../db/supabase.js";
-import { hashPassword, generateSalt, generateSessionToken } from "../../lib/authCrypto.ts";
+import { assertSaved, authMessage } from "../../lib/adminAuth.ts";
 import { defaultProfile, defaultPartners, mergeGirlfriend, type DBProfile, type DBPartner } from "../../lib/portfolioData.ts";
 import { type GirlfriendProfile } from "../../content/girlfriend.ts";
 import { compressAndReadFile } from "../../lib/imageUpload.ts";
-import LogoBlurRow from "../LogoBlurRow.tsx";
+import ThemeToggle from "../ThemeToggle.tsx";
+import PartnerPreview from "./PartnerPreview.tsx";
+import SaveBar from "./SaveBar.tsx";
 
-const SESSION_KEY = "phumitch_admin_session";
+/** Written by the old login; removed on sight. */
+const OLD_SESSION_KEY = "phumitch_admin_session";
 
 const AVAILABLE_COVERS = [
   { label: "Zexta Studio", url: "/works/zexta.avif" },
@@ -53,14 +54,21 @@ const AVAILABLE_COVERS = [
 
 const AVAILABLE_PARTNER_PRESETS: DBPartner[] = defaultPartners;
 
+type TabId = "projects" | "profile" | "girlfriend" | "partners" | "account";
+
+const tabs: { id: TabId; label: string; title: string; desc: string; icon: Icon }[] = [
+  { id: "projects", label: "ผลงาน", title: "ผลงาน", desc: "", icon: Briefcase },
+  { id: "profile", label: "ข้อมูล", title: "ข้อมูลส่วนตัว", desc: "ข้อความและรูปในหน้าแรกกับหน้าเกี่ยวกับ", icon: User },
+  { id: "girlfriend", label: "แฟน", title: "ข้อมูลแฟน", desc: "ข้อมูลในหน้า /mygirlfirends", icon: Heart },
+  { id: "partners", label: "พาร์ทเนอร์", title: "พาร์ทเนอร์และลูกค้า", desc: "โลโก้ที่แสดงบนฉากเปิดของหน้าแรก", icon: Users },
+  { id: "account", label: "บัญชี", title: "บัญชีผู้ดูแล", desc: "เปลี่ยนรหัสผ่าน", icon: LockKey },
+];
+
 export default function AdminApp() {
   const [loading, setLoading] = useState(true);
-  const [tableMissing, setTableMissing] = useState(false);
-  const [hasAdmin, setHasAdmin] = useState(false);
   const [sessionUser, setSessionUser] = useState<string | null>(null);
 
-  // Tabs: "projects" | "profile" | "girlfriend" | "partners" | "account"
-  const [activeTab, setActiveTab] = useState<"projects" | "profile" | "girlfriend" | "partners" | "account">("projects");
+  const [activeTab, setActiveTab] = useState<TabId>("projects");
 
   // Search & Filter
   const [searchQuery, setSearchQuery] = useState("");
@@ -68,9 +76,8 @@ export default function AdminApp() {
   const [viewMode, setViewMode] = useState<"grid" | "list">("grid");
 
   // Auth forms
-  const [usernameInput, setUsernameInput] = useState("");
+  const [emailInput, setEmailInput] = useState("");
   const [passwordInput, setPasswordInput] = useState("");
-  const [confirmPasswordInput, setConfirmPasswordInput] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [authError, setAuthError] = useState("");
   const [authLoading, setAuthLoading] = useState(false);
@@ -90,6 +97,7 @@ export default function AdminApp() {
 
   // Profile State
   const [profile, setProfile] = useState<DBProfile>(defaultProfile);
+  const [profileLoaded, setProfileLoaded] = useState(false);
   const [savingProfile, setSavingProfile] = useState(false);
   const [profileHasChanges, setProfileHasChanges] = useState(false);
   const [uploadingAboutPhoto, setUploadingAboutPhoto] = useState(false);
@@ -98,7 +106,6 @@ export default function AdminApp() {
   const [uploadingGirlfriendPhoto, setUploadingGirlfriendPhoto] = useState(false);
 
   // Account State
-  const [newUsername, setNewUsername] = useState("");
   const [oldPassword, setOldPassword] = useState("");
   const [newPassword, setNewPassword] = useState("");
   const [confirmNewPassword, setConfirmNewPassword] = useState("");
@@ -109,8 +116,23 @@ export default function AdminApp() {
   };
 
   useEffect(() => {
-    checkAuthStatus();
+    try {
+      localStorage.removeItem(OLD_SESSION_KEY);
+    } catch {}
+    // Fires once with the stored session, then on every sign-in, refresh and sign-out.
+    const { data } = supabase.auth.onAuthStateChange((_event, session) => {
+      setSessionUser(session?.user.email ?? null);
+      setLoading(false);
+    });
+    return () => data.subscription.unsubscribe();
   }, []);
+
+  useEffect(() => {
+    if (!sessionUser) return;
+    loadProjects();
+    // Signing back in after a timeout must not throw away unsaved edits.
+    if (!profileHasChanges) loadProfile();
+  }, [sessionUser]);
 
   // Lock body scroll and pause Lenis smooth scroll while any modal is open
   useEffect(() => {
@@ -143,64 +165,16 @@ export default function AdminApp() {
     }
   }, [editingProject, deleteConfirmTarget]);
 
-  const checkAuthStatus = async () => {
-    setLoading(true);
-    setTableMissing(false);
-    try {
-      const { data: admins, error } = await supabase
-        .from("portfolio_admins")
-        .select("id, username, session_token");
-
-      if (error) {
-        if (
-          error.code === "42P01" ||
-          error.message?.includes("schema cache") ||
-          error.message?.includes("not found")
-        ) {
-          setTableMissing(true);
-          setLoading(false);
-          return;
-        }
-      }
-
-      if (!admins || admins.length === 0) {
-        setHasAdmin(false);
-        setSessionUser(null);
-        setLoading(false);
-        return;
-      }
-
-      setHasAdmin(true);
-
-      const saved = localStorage.getItem(SESSION_KEY);
-      if (saved) {
-        try {
-          const parsed = JSON.parse(saved);
-          const matched = admins.find(
-            (a) => a.username === parsed.username && a.session_token === parsed.token
-          );
-          if (matched) {
-            setSessionUser(matched.username);
-            loadDashboardData();
-            setLoading(false);
-            return;
-          }
-        } catch {}
-      }
-
-      setSessionUser(null);
-      setLoading(false);
-    } catch (err: any) {
-      console.error("Auth check error:", err);
-      setTableMissing(true);
-      setLoading(false);
-    }
-  };
-
-  const loadDashboardData = async () => {
-    loadProjects();
-    loadProfile();
-  };
+  useEffect(() => {
+    if (!editingProject && !deleteConfirmTarget) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      if (deleteConfirmTarget) setDeleteConfirmTarget(null);
+      else setEditingProject(null);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [editingProject, deleteConfirmTarget]);
 
   const loadProjects = async () => {
     setProjectsLoading(true);
@@ -213,6 +187,7 @@ export default function AdminApp() {
 
       if (error) {
         console.error("Error loading projects:", error);
+        showToast("โหลดผลงานไม่สำเร็จ ลองรีเฟรชหน้า", "error");
       } else {
         setProjects(data || []);
       }
@@ -231,7 +206,8 @@ export default function AdminApp() {
         .eq("id", "main")
         .maybeSingle();
 
-      if (!error && data && data.data) {
+      if (error) throw error;
+      if (data && data.data) {
         setProfile({
           ...defaultProfile,
           ...data.data,
@@ -242,8 +218,10 @@ export default function AdminApp() {
           girlfriend: mergeGirlfriend(data.data.girlfriend),
         });
       }
+      setProfileLoaded(true);
     } catch (err) {
       console.error(err);
+      showToast("โหลดข้อมูลไม่สำเร็จ ลองรีเฟรชหน้า", "error");
     }
   };
 
@@ -345,126 +323,30 @@ export default function AdminApp() {
     }
   };
 
-  // First-time Setup
-  const handleFirstTimeSetup = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setAuthError("");
-
-    if (!usernameInput.trim() || usernameInput.length < 3) {
-      setAuthError("ชื่อผู้ใช้ต้องมีอย่างน้อย 3 ตัวอักษร");
-      return;
-    }
-    if (!passwordInput || passwordInput.length < 6) {
-      setAuthError("รหัสผ่านต้องมีอย่างน้อย 6 ตัวอักษร");
-      return;
-    }
-    if (passwordInput !== confirmPasswordInput) {
-      setAuthError("รหัสผ่านและการยืนยันรหัสผ่านไม่ตรงกัน");
-      return;
-    }
-
-    setAuthLoading(true);
-    try {
-      const salt = generateSalt(16);
-      const password_hash = await hashPassword(passwordInput, salt);
-      const session_token = generateSessionToken();
-
-      const { error } = await supabase.from("portfolio_admins").insert([
-        {
-          username: usernameInput.trim(),
-          password_hash,
-          salt,
-          session_token,
-        },
-      ]);
-
-      if (error) throw error;
-
-      localStorage.setItem(
-        SESSION_KEY,
-        JSON.stringify({ username: usernameInput.trim(), token: session_token })
-      );
-
-      setSessionUser(usernameInput.trim());
-      setHasAdmin(true);
-      showToast("สร้างบัญชีผู้ดูแลสำเร็จและเข้าสู่ระบบแล้ว!", "success");
-      loadDashboardData();
-    } catch (err: any) {
-      setAuthError(err.message || "เกิดข้อผิดพลาดในการสร้างบัญชี");
-    } finally {
-      setAuthLoading(false);
-    }
-  };
-
-  // Login
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
     setAuthError("");
-
-    if (!usernameInput.trim() || !passwordInput) {
-      setAuthError("กรุณากรอกชื่อผู้ใช้และรหัสผ่าน");
+    setAuthLoading(true);
+    const { error } = await supabase.auth.signInWithPassword({
+      email: emailInput.trim(),
+      password: passwordInput,
+    });
+    setAuthLoading(false);
+    if (error) {
+      setAuthError(authMessage(error));
       return;
     }
-
-    setAuthLoading(true);
-    try {
-      const { data: user, error } = await supabase
-        .from("portfolio_admins")
-        .select("*")
-        .eq("username", usernameInput.trim())
-        .maybeSingle();
-
-      if (error || !user) {
-        setAuthError("ชื่อผู้ใช้หรือรหัสผ่านไม่ถูกต้อง");
-        setAuthLoading(false);
-        return;
-      }
-
-      const inputHash = await hashPassword(passwordInput, user.salt);
-      if (inputHash !== user.password_hash) {
-        setAuthError("ชื่อผู้ใช้หรือรหัสผ่านไม่ถูกต้อง");
-        setAuthLoading(false);
-        return;
-      }
-
-      const newToken = generateSessionToken();
-      await supabase
-        .from("portfolio_admins")
-        .update({ session_token: newToken, updated_at: new Date().toISOString() })
-        .eq("id", user.id);
-
-      localStorage.setItem(
-        SESSION_KEY,
-        JSON.stringify({ username: user.username, token: newToken })
-      );
-
-      setSessionUser(user.username);
-      showToast("เข้าสู่ระบบสำเร็จ!", "success");
-      loadDashboardData();
-    } catch (err: any) {
-      setAuthError(err.message || "เกิดข้อผิดพลาดในการเข้าสู่ระบบ");
-    } finally {
-      setAuthLoading(false);
-    }
+    setPasswordInput("");
   };
 
-  // Logout
   const handleLogout = async () => {
-    try {
-      const saved = localStorage.getItem(SESSION_KEY);
-      if (saved) {
-        const parsed = JSON.parse(saved);
-        await supabase
-          .from("portfolio_admins")
-          .update({ session_token: null })
-          .eq("username", parsed.username);
-      }
-    } catch {}
-    localStorage.removeItem(SESSION_KEY);
-    setSessionUser(null);
-    setUsernameInput("");
+    // This device only, so it also works when the network does not.
+    await supabase.auth.signOut({ scope: "local" });
+    setProfileHasChanges(false);
+    setProfileLoaded(false);
+    setProfile(defaultProfile);
+    setEmailInput("");
     setPasswordInput("");
-    showToast("ออกจากระบบแล้ว", "success");
   };
 
   // Projects Filtering & Search
@@ -484,6 +366,9 @@ export default function AdminApp() {
       return matchesSearch && matchesCat;
     });
   }, [projects, searchQuery, selectedCategory]);
+
+  // Moving a project means nothing while some of the list is hidden.
+  const isFiltering = selectedCategory !== "all" || Boolean(searchQuery.trim());
 
   // Project Add / Edit
   const handleOpenAddProject = () => {
@@ -532,15 +417,12 @@ export default function AdminApp() {
 
     try {
       if (isNewProject) {
-        const { error } = await supabase.from("portfolio_projects").insert([payload]);
-        if (error) throw error;
+        assertSaved(await supabase.from("portfolio_projects").insert([payload]).select("id"));
         showToast("เพิ่มผลงานสำเร็จ!", "success");
       } else {
-        const { error } = await supabase
-          .from("portfolio_projects")
-          .update(payload)
-          .eq("id", editingProject.id);
-        if (error) throw error;
+        assertSaved(
+          await supabase.from("portfolio_projects").update(payload).eq("id", editingProject.id).select("id")
+        );
         showToast("บันทึกการแก้ไขผลงานสำเร็จ!", "success");
       }
 
@@ -554,11 +436,9 @@ export default function AdminApp() {
   const handleConfirmDelete = async () => {
     if (!deleteConfirmTarget) return;
     try {
-      const { error } = await supabase
-        .from("portfolio_projects")
-        .delete()
-        .eq("id", deleteConfirmTarget.id);
-      if (error) throw error;
+      assertSaved(
+        await supabase.from("portfolio_projects").delete().eq("id", deleteConfirmTarget.id).select("id")
+      );
       showToast(`ลบผลงาน "${deleteConfirmTarget.title}" เรียบร้อย`, "success");
       setDeleteConfirmTarget(null);
       loadProjects();
@@ -570,11 +450,13 @@ export default function AdminApp() {
   const handleToggleFeatured = async (project: any) => {
     try {
       const updatedStatus = !project.featured;
-      const { error } = await supabase
-        .from("portfolio_projects")
-        .update({ featured: updatedStatus })
-        .eq("id", project.id);
-      if (error) throw error;
+      assertSaved(
+        await supabase
+          .from("portfolio_projects")
+          .update({ featured: updatedStatus })
+          .eq("id", project.id)
+          .select("id")
+      );
       setProjects((prev) =>
         prev.map((p) => (p.id === project.id ? { ...p, featured: updatedStatus } : p))
       );
@@ -587,7 +469,10 @@ export default function AdminApp() {
     }
   };
 
-  const handleReorder = async (index: number, direction: "up" | "down") => {
+  const handleReorder = async (id: string, direction: "up" | "down") => {
+    // Look the project up in the full list: a filtered list has different positions.
+    const index = projects.findIndex((p) => p.id === id);
+    if (index < 0) return;
     const targetIndex = direction === "up" ? index - 1 : index + 1;
     if (targetIndex < 0 || targetIndex >= projects.length) return;
 
@@ -599,12 +484,14 @@ export default function AdminApp() {
     setProjects(newProjects);
 
     try {
-      await Promise.all([
-        supabase.from("portfolio_projects").update({ sort_order: index }).eq("id", newProjects[index].id),
-        supabase.from("portfolio_projects").update({ sort_order: targetIndex }).eq("id", newProjects[targetIndex].id),
+      const saved = await Promise.all([
+        supabase.from("portfolio_projects").update({ sort_order: index }).eq("id", newProjects[index].id).select("id"),
+        supabase.from("portfolio_projects").update({ sort_order: targetIndex }).eq("id", newProjects[targetIndex].id).select("id"),
       ]);
+      saved.forEach(assertSaved);
       showToast("ปรับลำดับผลงานแล้ว", "success");
-    } catch (err) {
+    } catch (err: any) {
+      showToast(err.message || "ปรับลำดับไม่สำเร็จ", "error");
       loadProjects();
     }
   };
@@ -628,14 +515,19 @@ export default function AdminApp() {
 
   const handleSaveProfile = async (e?: React.FormEvent) => {
     if (e) e.preventDefault();
+    if (!profileLoaded) {
+      // The form still holds the built-in defaults: saving would overwrite the real data.
+      showToast("ยังโหลดข้อมูลเดิมไม่สำเร็จ รีเฟรชหน้าก่อนบันทึก", "error");
+      return;
+    }
     setSavingProfile(true);
     try {
-      const { error } = await supabase.from("portfolio_profile").upsert({
-        id: "main",
-        data: profile,
-        updated_at: new Date().toISOString(),
-      });
-      if (error) throw error;
+      assertSaved(
+        await supabase
+          .from("portfolio_profile")
+          .upsert({ id: "main", data: profile, updated_at: new Date().toISOString() })
+          .select("id")
+      );
       setProfileHasChanges(false);
       showToast("บันทึกข้อมูลส่วนตัวเรียบร้อยแล้ว!", "success");
     } catch (err: any) {
@@ -647,8 +539,8 @@ export default function AdminApp() {
 
   const handleChangePassword = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!newPassword || newPassword.length < 6) {
-      showToast("รหัสผ่านใหม่ต้องมีอย่างน้อย 6 ตัวอักษร", "error");
+    if (newPassword.length < 8) {
+      showToast("รหัสผ่านใหม่ต้องมีอย่างน้อย 8 ตัวอักษร", "error");
       return;
     }
     if (newPassword !== confirmNewPassword) {
@@ -656,56 +548,31 @@ export default function AdminApp() {
       return;
     }
 
-    try {
-      const { data: user, error: fetchErr } = await supabase
-        .from("portfolio_admins")
-        .select("*")
-        .eq("username", sessionUser)
-        .single();
+    if (!sessionUser) return;
 
-      if (fetchErr || !user) throw new Error("ไม่พบข้อมูลผู้ใช้");
-
-      const oldHash = await hashPassword(oldPassword, user.salt);
-      if (oldHash !== user.password_hash) {
-        showToast("รหัสผ่านเดิมไม่ถูกต้อง", "error");
-        return;
-      }
-
-      const newSalt = generateSalt(16);
-      const newHash = await hashPassword(newPassword, newSalt);
-
-      const targetUsername = newUsername.trim() || sessionUser;
-      const { error: updateErr } = await supabase
-        .from("portfolio_admins")
-        .update({
-          password_hash: newHash,
-          salt: newSalt,
-          username: targetUsername,
-          updated_at: new Date().toISOString(),
-        })
-        .eq("id", user.id);
-
-      if (updateErr) throw updateErr;
-
-      if (targetUsername !== sessionUser) {
-        setSessionUser(targetUsername);
-        const saved = localStorage.getItem(SESSION_KEY);
-        if (saved) {
-          const parsed = JSON.parse(saved);
-          parsed.username = targetUsername;
-          localStorage.setItem(SESSION_KEY, JSON.stringify(parsed));
-        }
-      }
-
-      setOldPassword("");
-      setNewPassword("");
-      setConfirmNewPassword("");
-      setNewUsername("");
-      showToast("เปลี่ยนรหัสผ่านเรียบร้อยแล้ว!", "success");
-    } catch (err: any) {
-      showToast(err.message || "เกิดข้อผิดพลาดในการเปลี่ยนรหัสผ่าน", "error");
+    const check = await supabase.auth.signInWithPassword({ email: sessionUser, password: oldPassword });
+    if (check.error) {
+      const wrong = check.error.code === "invalid_credentials";
+      showToast(wrong ? "รหัสผ่านปัจจุบันไม่ถูกต้อง" : authMessage(check.error), "error");
+      return;
     }
+    const { error } = await supabase.auth.updateUser({ password: newPassword });
+    if (error) {
+      showToast(authMessage(error), "error");
+      return;
+    }
+    // Anyone still signed in with the old password is out.
+    const others = await supabase.auth.signOut({ scope: "others" });
+
+    setOldPassword("");
+    setNewPassword("");
+    setConfirmNewPassword("");
+    if (others.error) showToast("เปลี่ยนรหัสผ่านแล้ว แต่เครื่องอื่นอาจยังค้างอยู่ในระบบ", "error");
+    else showToast("เปลี่ยนรหัสผ่านแล้ว เครื่องอื่นออกจากระบบทั้งหมด", "success");
   };
+
+  const currentTab = tabs.find((tab) => tab.id === activeTab) ?? tabs[0];
+  const partnerList = profile.partners && profile.partners.length > 0 ? profile.partners : defaultPartners;
 
   // --- LOADING STATE ---
   if (loading) {
@@ -720,69 +587,25 @@ export default function AdminApp() {
     );
   }
 
-  // --- SCHEMA MISSING STATE ---
-  if (tableMissing) {
-    return (
-      <div className="mx-auto max-w-lg p-6 py-20">
-        <div className="rounded-3xl border border-line bg-mist p-8 shadow-[var(--shadow-panel)]">
-          <div className="mx-auto flex size-14 items-center justify-center rounded-2xl bg-amber-500/10 text-amber-500">
-            <WarningCircle size={32} weight="duotone" />
-          </div>
-          <h2 className="mt-5 text-center text-[22px] font-semibold text-fg">
-            ยังไม่พบตารางใน Supabase
-          </h2>
-          <p className="mt-2 text-center text-[14px] text-fg-muted">
-            กรุณานำสคริปต์ SQL จาก <code>supabase-schema.sql</code> ไปรันใน Supabase SQL Editor
-          </p>
-          <div className="mt-6 flex justify-center">
-            <button onClick={() => checkAuthStatus()} className="btn-primary cursor-pointer">
-              ตรวจสอบอีกครั้ง
-            </button>
-          </div>
-        </div>
-      </div>
-    );
-  }
-
-  // --- UNAUTHENTICATED: FIRST-TIME SETUP OR LOGIN ---
+  // --- UNAUTHENTICATED ---
   if (!sessionUser) {
     return (
-      <div className="relative flex min-h-[90vh] items-center justify-center px-4 py-16">
-        {/* Ambient background glow */}
-        <div className="pointer-events-none absolute -top-20 left-1/2 -z-10 h-96 w-96 -translate-x-1/2 rounded-full bg-accent/15 blur-[120px]" />
-
-        <motion.div
-          initial={{ opacity: 0, y: 16 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.5, ease: [0.16, 1, 0.3, 1] }}
-          className="w-full max-w-md"
-        >
-          <div className="rounded-3xl border border-line bg-surface/80 p-8 shadow-[var(--shadow-panel)] backdrop-blur-2xl ring-1 ring-black/[0.04] dark:ring-white/[0.06]">
-            {/* Header Icon */}
-            <div className="mx-auto flex size-14 items-center justify-center rounded-2xl bg-gradient-to-tr from-accent to-accent-hover text-white shadow-lg shadow-accent/25">
-              <LockKey size={28} weight="bold" />
-            </div>
-
-            <div className="mt-5 text-center">
-              <span className="inline-flex items-center gap-1.5 rounded-full bg-mist px-3 py-1 text-[11px] font-semibold tracking-wider text-fg-dim uppercase">
-                <ShieldCheck size={14} weight="bold" className="text-accent" />
-                phumitch.space
-              </span>
-              <h1 className="mt-3 text-[24px] font-semibold tracking-[-0.02em] text-fg">
-                {hasAdmin ? "ยินดีต้อนรับกลับ" : "ตั้งค่าผู้ดูแลครั้งแรก"}
-              </h1>
-              <p className="mt-1.5 text-[14px] text-fg-muted">
-                {hasAdmin
-                  ? "ลงชื่อเข้าใช้เพื่อจัดการผลงานและข้อมูลส่วนตัว"
-                  : "ยังไม่มีบัญชีผู้ดูแล กำหนดชื่อผู้ใช้และรหัสผ่านเพื่อเริ่มใช้งาน"}
-              </p>
-            </div>
+      <div className="adm adm-login">
+        <div className="adm-login__guy" aria-hidden="true">
+          <img src="/character.svg" alt="" width={461} height={1512} />
+        </div>
+        <div className="contents">
+          <div className="adm-card adm-login__card">
+            <h1>ยินดีต้อนรับกลับ</h1>
+            <p className="mt-1 text-center text-[15px] text-fg-muted">
+              เข้าสู่ระบบเพื่อจัดการเว็บของคุณ
+            </p>
 
             {authError && (
               <motion.div
                 initial={{ opacity: 0, height: 0 }}
                 animate={{ opacity: 1, height: "auto" }}
-                className="mt-5 flex items-center gap-2.5 rounded-2xl bg-red-500/10 px-4 py-3 text-[13px] text-red-500"
+                className="mt-5 flex items-center gap-2.5 rounded-2xl bg-danger/10 px-4 py-3 text-[13px] text-danger"
               >
                 <WarningCircle size={18} weight="fill" className="shrink-0" />
                 <span>{authError}</span>
@@ -790,46 +613,50 @@ export default function AdminApp() {
             )}
 
             <form
-              onSubmit={hasAdmin ? handleLogin : handleFirstTimeSetup}
+              onSubmit={handleLogin}
               className="mt-6 space-y-4"
             >
-              <div>
-                <label className="block text-[13px] font-medium text-fg-body">
-                  ชื่อผู้ใช้ (Username)
-                </label>
+              <label className="adm-field">
+                <span className="adm-label">
+                  อีเมล
+                </span>
                 <div className="relative mt-1.5">
                   <span className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-fg-dim">
                     <User size={18} />
                   </span>
                   <input
-                    type="text"
+                    type="email"
                     required
-                    value={usernameInput}
-                    onChange={(e) => setUsernameInput(e.target.value)}
-                    placeholder="เช่น admin"
-                    className="w-full rounded-2xl border border-line bg-mist/60 px-4 py-3 pl-10 text-[14px] text-fg outline-none transition-all placeholder:text-fg-dim focus:border-accent focus:bg-surface focus:ring-4 focus:ring-accent-soft"
+                    autoComplete="username"
+                    value={emailInput}
+                    onChange={(e) => setEmailInput(e.target.value)}
+                    placeholder="you@example.com"
+                    className="adm-input !pl-10"
                   />
                 </div>
-              </div>
+              </label>
 
               <div>
-                <label className="block text-[13px] font-medium text-fg-body">
-                  รหัสผ่าน (Password)
+                <label className="adm-label" htmlFor="adm-password">
+                  รหัสผ่าน
                 </label>
                 <div className="relative mt-1.5">
                   <span className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-fg-dim">
                     <LockKey size={18} />
                   </span>
                   <input
+                    id="adm-password"
                     type={showPassword ? "text" : "password"}
                     required
+                    autoComplete="current-password"
                     value={passwordInput}
                     onChange={(e) => setPasswordInput(e.target.value)}
                     placeholder="••••••••"
-                    className="w-full rounded-2xl border border-line bg-mist/60 px-4 py-3 pl-10 pr-11 text-[14px] text-fg outline-none transition-all placeholder:text-fg-dim focus:border-accent focus:bg-surface focus:ring-4 focus:ring-accent-soft"
+                    className="adm-input !pl-10 !pr-11"
                   />
                   <button
                     type="button"
+                    aria-label={showPassword ? "ซ่อนรหัสผ่าน" : "แสดงรหัสผ่าน"}
                     onClick={() => setShowPassword(!showPassword)}
                     className="absolute right-3.5 top-1/2 -translate-y-1/2 text-fg-dim transition-colors hover:text-fg"
                   >
@@ -838,27 +665,6 @@ export default function AdminApp() {
                 </div>
               </div>
 
-              {!hasAdmin && (
-                <div>
-                  <label className="block text-[13px] font-medium text-fg-body">
-                    ยืนยันรหัสผ่าน (Confirm Password)
-                  </label>
-                  <div className="relative mt-1.5">
-                    <span className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-fg-dim">
-                      <LockKey size={18} />
-                    </span>
-                    <input
-                      type={showPassword ? "text" : "password"}
-                      required
-                      value={confirmPasswordInput}
-                      onChange={(e) => setConfirmPasswordInput(e.target.value)}
-                      placeholder="••••••••"
-                      className="w-full rounded-2xl border border-line bg-mist/60 px-4 py-3 pl-10 text-[14px] text-fg outline-none transition-all placeholder:text-fg-dim focus:border-accent focus:bg-surface focus:ring-4 focus:ring-accent-soft"
-                    />
-                  </div>
-                </div>
-              )}
-
               <button
                 type="submit"
                 disabled={authLoading}
@@ -866,10 +672,8 @@ export default function AdminApp() {
               >
                 {authLoading ? (
                   <div className="size-5 animate-spin rounded-full border-2 border-white/30 border-t-white" />
-                ) : hasAdmin ? (
-                  "เข้าสู่ระบบ"
                 ) : (
-                  "สร้างบัญชีและเริ่มต้นใช้งาน"
+                  "เข้าสู่ระบบ"
                 )}
               </button>
             </form>
@@ -884,14 +688,14 @@ export default function AdminApp() {
               </a>
             </div>
           </div>
-        </motion.div>
+        </div>
       </div>
     );
   }
 
   // --- AUTHENTICATED DASHBOARD ---
   return (
-    <div className="min-h-screen overflow-x-clip bg-bg pb-24 text-fg-body">
+    <div className="adm adm--in">
       {/* Toast */}
       <AnimatePresence>
         {toast && (
@@ -900,10 +704,10 @@ export default function AdminApp() {
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: 15, scale: 0.95 }}
             transition={{ duration: 0.2 }}
-            className={`fixed bottom-24 left-4 right-4 z-50 flex items-center gap-2.5 rounded-2xl px-5 py-3.5 text-[13px] font-semibold shadow-2xl backdrop-blur-xl sm:bottom-6 sm:left-auto sm:right-6 sm:max-w-md ${
+            className={`fixed top-4 left-4 right-4 z-50 flex items-center gap-2.5 rounded-2xl px-5 py-3.5 text-[13px] font-semibold shadow-2xl backdrop-blur-xl sm:left-auto sm:right-6 sm:max-w-md ${
               toast.type === "success"
-                ? "bg-accent text-white shadow-accent/30"
-                : "bg-red-500 text-white shadow-red-500/30"
+                ? "bg-fg text-bg"
+                : "bg-danger text-bg"
             }`}
           >
             {toast.type === "success" ? (
@@ -916,155 +720,87 @@ export default function AdminApp() {
         )}
       </AnimatePresence>
 
-      {/* Top Navbar */}
-      <header className="sticky top-0 z-40 border-b border-line bg-surface/75 backdrop-blur-2xl">
-        <div className="mx-auto flex max-w-6xl items-center justify-between gap-3 px-4 py-3 sm:px-6">
-          <div className="flex min-w-0 items-center gap-3">
-            <a
-              href="/"
-              className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-accent-soft text-accent transition-transform hover:scale-105"
-            >
-              <Sparkle size={18} weight="fill" />
-            </a>
-            <div className="min-w-0">
-              <div className="flex min-w-0 items-center gap-2">
-                <span className="truncate text-[15px] font-semibold tracking-tight text-fg">
-                  Portfolio Admin
-                </span>
-                <span className="hidden shrink-0 items-center gap-1 rounded-full bg-emerald-500/10 px-2 py-0.5 text-[11px] font-medium text-emerald-500 sm:flex">
-                  <span className="size-1.5 animate-pulse rounded-full bg-emerald-500" />
-                  Supabase Live
-                </span>
-              </div>
-            </div>
-          </div>
-
-          <div className="flex shrink-0 items-center gap-2 sm:gap-3">
-            <div className="hidden sm:block">
-              <a
-                href="/"
-                target="_blank"
-                rel="noopener"
-                className="btn-ghost text-[13px]"
+      <aside className="adm-side">
+        <a href="/" className="adm-brand">
+          <img src="/character-head.webp" alt="" width={32} height={32} />
+          หลังบ้าน
+        </a>
+        <nav className="adm-nav" aria-label="เมนูหลังบ้าน">
+          {tabs.map((tab) => {
+            const IconCmp = tab.icon;
+            const isActive = activeTab === tab.id;
+            const count = tab.id === "projects" ? projects.length : tab.id === "partners" ? partnerList.length : undefined;
+            return (
+              <button
+                key={tab.id}
+                type="button"
+                aria-current={isActive ? "page" : undefined}
+                onClick={() => {
+                  setActiveTab(tab.id);
+                  window.scrollTo({ top: 0, behavior: "instant" });
+                }}
               >
-                <span>ดูหน้าเว็บ</span>
-                <ArrowSquareOut size={14} />
-              </a>
-            </div>
+                {isActive && (
+                  <motion.span
+                    layoutId="admin-active-tab"
+                    className="adm-nav__pill"
+                    transition={{ type: "spring", stiffness: 420, damping: 36 }}
+                  />
+                )}
+                <IconCmp size={20} />
+                <span>{tab.label}</span>
+                {count !== undefined && <span className="adm-nav__count">{count}</span>}
+              </button>
+            );
+          })}
+        </nav>
+        <div className="adm-foot">
+          <span className="adm-foot__user">{sessionUser}</span>
+          <a href="/" target="_blank" rel="noopener" className="adm-icon" aria-label="ดูหน้าเว็บ" title="ดูหน้าเว็บ">
+            <ArrowSquareOut size={18} />
+          </a>
+          <ThemeToggle />
+          <button type="button" onClick={handleLogout} className="adm-icon adm-icon--danger" aria-label="ออกจากระบบ" title="ออกจากระบบ">
+            <SignOut size={18} />
+          </button>
+        </div>
+      </aside>
 
-            <div className="hidden h-5 w-px bg-line sm:block" />
-
-            <div className="flex items-center gap-2 rounded-full border border-line bg-mist/60 px-2 py-1 text-[13px] sm:px-3">
-              <span className="flex size-5 shrink-0 items-center justify-center rounded-full bg-surface text-[10px] font-bold text-accent shadow-sm">
-                {sessionUser.slice(0, 1).toUpperCase()}
-              </span>
-              <span className="max-w-[56px] truncate font-medium text-fg sm:max-w-none">
-                {sessionUser}
-              </span>
-            </div>
-
-            <button
-              onClick={handleLogout}
-              title="ออกจากระบบ"
-              className="flex size-9 cursor-pointer items-center justify-center rounded-full text-fg-dim transition-colors hover:bg-red-500/10 hover:text-red-500"
-            >
-              <SignOut size={18} />
-            </button>
+      <div className="adm-main">
+        <div className="adm-head">
+          <div>
+            <h1>{currentTab.title}</h1>
+            <p>
+              {activeTab === "projects"
+                ? `${projects.length} ชิ้น ตั้งเป็นผลงานเด่น ${projects.filter((p) => p.featured).length} ชิ้น`
+                : currentTab.desc}
+            </p>
+          </div>
+          <div className="adm-head__actions">
+            {activeTab === "projects" && (
+              <button type="button" onClick={handleOpenAddProject} className="btn-primary cursor-pointer">
+                <Plus size={16} />
+                เพิ่มผลงาน
+              </button>
+            )}
+            {activeTab === "partners" && (
+              <>
+                <button type="button" onClick={handleResetPartnersToDefault} className="btn-ghost cursor-pointer">
+                  <ArrowCounterClockwise size={16} />
+                  รีเซ็ตเริ่มต้น
+                </button>
+                <button type="button" onClick={handleAddPartner} className="btn-primary cursor-pointer">
+                  <Plus size={16} />
+                  เพิ่มพาร์ทเนอร์
+                </button>
+              </>
+            )}
           </div>
         </div>
 
-        {/* Navigation Tabs */}
-        <div className="mx-auto max-w-6xl px-4 sm:px-6">
-          <nav className="grid grid-cols-2 gap-1.5 py-2 sm:flex sm:items-center sm:gap-2 sm:overflow-x-auto scrollbar-none [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden">
-            {[
-              { id: "projects", label: "ผลงาน", labelFull: "ผลงาน (Projects)", count: projects.length, icon: Briefcase },
-              { id: "profile", label: "ข้อมูลส่วนตัว", labelFull: "ข้อมูลส่วนตัว (Profile)", icon: User },
-              { id: "girlfriend", label: "แฟน", labelFull: "ข้อมูลแฟน (Girlfriend)", icon: Heart },
-              { id: "partners", label: "พาร์ทเนอร์", labelFull: "พาร์ทเนอร์ & ลูกค้า (Partners)", count: (profile.partners || defaultPartners).length, icon: Users },
-              { id: "account", label: "บัญชีผู้ดูแล", labelFull: "บัญชีผู้ดูแล (Account)", icon: LockKey },
-            ].map((tab) => {
-              const IconCmp = tab.icon;
-              const isActive = activeTab === tab.id;
-              return (
-                <button
-                  key={tab.id}
-                  onClick={() => setActiveTab(tab.id as any)}
-                  className={`relative flex w-full shrink-0 cursor-pointer items-center justify-center gap-2 rounded-full px-3.5 py-2 text-[13px] font-medium transition-colors whitespace-nowrap sm:w-auto sm:justify-start ${
-                    isActive ? "text-fg" : "text-fg-muted hover:text-fg"
-                  }`}
-                >
-                  {isActive && (
-                    <motion.div
-                      layoutId="admin-active-tab"
-                      className="absolute inset-0 rounded-full bg-mist-strong shadow-sm"
-                      transition={{ type: "spring", stiffness: 450, damping: 35 }}
-                    />
-                  )}
-                  <span className="relative z-10 flex items-center gap-1.5 sm:gap-2">
-                    <IconCmp size={16} weight={isActive ? "bold" : "regular"} />
-                    <span className="hidden lg:inline">{tab.labelFull}</span>
-                    <span className="lg:hidden">{tab.label}</span>
-                    {typeof tab.count === "number" && (
-                      <span className="rounded-full bg-surface px-1.5 py-0.2 text-[11px] font-semibold text-fg-dim shadow-xs">
-                        {tab.count}
-                      </span>
-                    )}
-                  </span>
-                </button>
-              );
-            })}
-          </nav>
-        </div>
-      </header>
-
-      {/* Main Content Area */}
-      <main className="mx-auto max-w-6xl px-4 pt-8 sm:px-6">
         {/* TAB 1: PROJECTS */}
         {activeTab === "projects" && (
           <section className="space-y-6">
-            {/* Quick Metrics Bar */}
-            <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-              <div className="rounded-2xl border border-line bg-surface p-4 shadow-xs">
-                <p className="text-[12px] font-medium text-fg-dim">ผลงานทั้งหมด</p>
-                <p className="mt-1 text-[26px] font-bold tracking-tight text-fg">
-                  {projects.length}
-                </p>
-              </div>
-
-              <div className="rounded-2xl border border-line bg-surface p-4 shadow-xs">
-                <p className="text-[12px] font-medium text-fg-dim">ผลงานเด่น (Featured)</p>
-                <p className="mt-1 text-[26px] font-bold tracking-tight text-accent">
-                  {projects.filter((p) => p.featured).length}
-                </p>
-              </div>
-
-              <div className="rounded-2xl border border-line bg-surface p-4 shadow-xs">
-                <p className="text-[12px] font-medium text-fg-dim">หมวดหมู่ที่ใช้งาน</p>
-                <div className="mt-2 flex flex-wrap gap-1">
-                  <span className="rounded-md bg-mist px-2 py-0.5 text-[11px] font-medium text-fg-muted">
-                    Web
-                  </span>
-                  <span className="rounded-md bg-mist px-2 py-0.5 text-[11px] font-medium text-fg-muted">
-                    Bot
-                  </span>
-                  <span className="rounded-md bg-mist px-2 py-0.5 text-[11px] font-medium text-fg-muted">
-                    Community
-                  </span>
-                  <span className="rounded-md bg-mist px-2 py-0.5 text-[11px] font-medium text-fg-muted">
-                    Design
-                  </span>
-                </div>
-              </div>
-
-              <div className="rounded-2xl border border-line bg-surface p-4 shadow-xs">
-                <p className="text-[12px] font-medium text-fg-dim">สถานะฐานข้อมูล</p>
-                <div className="mt-2 flex items-center gap-1.5 text-[13px] font-medium text-emerald-500">
-                  <CheckCircle size={16} weight="fill" />
-                  <span>ออนไลน์ปกติ</span>
-                </div>
-              </div>
-            </div>
-
             {/* Filter & Action Bar */}
             <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
               <div className="flex flex-1 flex-wrap items-center gap-2">
@@ -1078,7 +814,7 @@ export default function AdminApp() {
                     value={searchQuery}
                     onChange={(e) => setSearchQuery(e.target.value)}
                     placeholder="ค้นหาผลงานหรือแท็ก..."
-                    className="w-full rounded-xl border border-line bg-surface px-3 py-2 pl-9 text-[13px] text-fg outline-none transition-all focus:border-accent focus:ring-2 focus:ring-accent-soft"
+                    className="adm-input !pl-9"
                   />
                   {searchQuery && (
                     <button
@@ -1091,22 +827,19 @@ export default function AdminApp() {
                 </div>
 
                 {/* Category Filter Pills */}
-                <div className="flex max-w-full flex-wrap items-center gap-1 rounded-xl border border-line bg-mist/60 p-1 text-[12px]">
+                <div className="adm-filters">
                   {[
                     { id: "all", label: "ทั้งหมด" },
                     { id: "website", label: "Website" },
                     { id: "bot", label: "Bot" },
                     { id: "community", label: "Community" },
-                    { id: "design", label: "ออกแบบภาพ (Design)" },
+                    { id: "design", label: "Design" },
                   ].map((cat) => (
                     <button
                       key={cat.id}
                       onClick={() => setSelectedCategory(cat.id)}
-                      className={`cursor-pointer shrink-0 whitespace-nowrap rounded-lg px-2.5 py-1 font-medium transition-all ${
-                        selectedCategory === cat.id
-                          ? "bg-surface text-fg shadow-xs"
-                          : "text-fg-muted hover:text-fg"
-                      }`}
+                      aria-pressed={selectedCategory === cat.id}
+                      className="adm-chip"
                     >
                       {cat.label}
                     </button>
@@ -1116,7 +849,7 @@ export default function AdminApp() {
 
               {/* Right: View Toggle + Add Button */}
               <div className="flex items-center justify-between sm:justify-end gap-2">
-                <div className="flex items-center rounded-xl border border-line bg-mist/60 p-1">
+                <div className="hidden sm:flex items-center rounded-xl border border-line bg-mist/60 p-1">
                   <button
                     onClick={() => setViewMode("grid")}
                     title="Grid View"
@@ -1137,13 +870,6 @@ export default function AdminApp() {
                   </button>
                 </div>
 
-                <button
-                  onClick={handleOpenAddProject}
-                  className="btn-primary cursor-pointer text-[13px] flex-1 sm:flex-initial justify-center"
-                >
-                  <Plus size={16} weight="bold" />
-                  <span>เพิ่มผลงาน</span>
-                </button>
               </div>
             </div>
 
@@ -1160,7 +886,7 @@ export default function AdminApp() {
                 <h3 className="mt-4 text-[16px] font-semibold text-fg">
                   {searchQuery ? "ไม่พบผลงานที่ตรงกับการค้นหา" : "ยังไม่มีผลงานในระบบ"}
                 </h3>
-                <p className="mt-1 max-w-sm text-[13px] text-fg-muted">
+                <p className="mt-1 max-w-sm text-[15px] text-fg-muted">
                   {searchQuery
                     ? `ไม่พบคำว่า "${searchQuery}" ในชื่อผลงานหรือแท็ก`
                     : "เริ่มต้นเพิ่มผลงานแรกของคุณเพื่อแสดงผลบนหน้าเว็บไซต์"}
@@ -1196,10 +922,10 @@ export default function AdminApp() {
                     animate={{ opacity: 1, scale: 1 }}
                     exit={{ opacity: 0, scale: 0.96 }}
                     transition={{ duration: 0.2 }}
-                    className="group relative flex flex-col justify-between overflow-hidden rounded-3xl border border-line bg-surface p-4 shadow-sm transition-all hover:border-line-strong hover:shadow-md"
+                    className="group relative flex flex-col justify-between overflow-hidden rounded-[28px] bg-surface p-4"
                   >
                     {/* Top Media Thumbnail */}
-                    <div className="relative aspect-[16/10] w-full overflow-hidden rounded-2xl bg-mist ring-1 ring-black/[0.04]">
+                    <div className="relative aspect-[16/10] w-full overflow-hidden rounded-2xl bg-bg ring-1 ring-black/[0.04]">
                       {proj.cover_url ? (
                         <img
                           src={proj.cover_url}
@@ -1218,22 +944,22 @@ export default function AdminApp() {
                         title={proj.featured ? "ยกเลิก Featured" : "ตั้งเป็น Featured"}
                         className={`absolute left-3 top-3 flex size-8 cursor-pointer items-center justify-center rounded-full shadow-md backdrop-blur-md transition-all ${
                           proj.featured
-                            ? "bg-amber-400 text-white hover:scale-110"
-                            : "bg-surface/85 text-fg-dim hover:text-amber-500"
+                            ? "bg-accent text-white"
+                            : "bg-surface/85 text-fg-dim hover:text-warning"
                         }`}
                       >
                         <Star size={16} weight={proj.featured ? "fill" : "bold"} />
                       </button>
 
                       {/* Monogram tag */}
-                      <span className="absolute right-3 top-3 rounded-full bg-surface/85 px-2.5 py-1 text-[11px] font-bold text-fg-muted backdrop-blur-md">
+                      <span className="absolute right-3 top-3 rounded-full bg-surface/85 px-2.5 py-1 text-[13px] font-bold text-fg-muted backdrop-blur-md">
                         {proj.monogram || proj.title.slice(0, 2)}
                       </span>
                     </div>
 
                     {/* Meta info */}
                     <div className="mt-4 flex-1">
-                      <div className="flex items-center justify-between text-[12px] text-fg-dim">
+                      <div className="flex items-center justify-between text-[13px] text-fg-dim">
                         <span className="truncate">{proj.role_th || proj.role_en}</span>
                         <span className="tabular-nums">{proj.year}</span>
                       </div>
@@ -1242,7 +968,7 @@ export default function AdminApp() {
                         {proj.title}
                       </h3>
 
-                      <p className="mt-1.5 line-clamp-2 text-[13px] leading-relaxed text-fg-muted">
+                      <p className="mt-1.5 line-clamp-2 text-[15px] leading-relaxed text-fg-muted">
                         {proj.desc_th || proj.desc_en}
                       </p>
 
@@ -1250,7 +976,7 @@ export default function AdminApp() {
                         {(proj.tags || []).slice(0, 3).map((t: string) => (
                           <span
                             key={t}
-                            className="rounded-md bg-mist px-2 py-0.5 text-[11px] font-medium text-fg-dim"
+                            className="rounded-md bg-mist px-2 py-0.5 text-[13px] font-medium text-fg-dim"
                           >
                             {t}
                           </span>
@@ -1262,18 +988,18 @@ export default function AdminApp() {
                     <div className="mt-4 flex items-center justify-between border-t border-line pt-3">
                       <div className="flex items-center gap-1">
                         <button
-                          disabled={idx === 0}
-                          onClick={() => handleReorder(idx, "up")}
+                          disabled={isFiltering || idx === 0}
+                          onClick={() => handleReorder(proj.id, "up")}
                           title="เลื่อนขึ้น"
-                          className="flex size-7 cursor-pointer items-center justify-center rounded-lg text-fg-dim hover:bg-mist hover:text-fg disabled:opacity-20"
+                          className="adm-icon"
                         >
                           <ArrowUp size={14} />
                         </button>
                         <button
-                          disabled={idx === filteredProjects.length - 1}
-                          onClick={() => handleReorder(idx, "down")}
+                          disabled={isFiltering || idx === filteredProjects.length - 1}
+                          onClick={() => handleReorder(proj.id, "down")}
                           title="เลื่อนลง"
-                          className="flex size-7 cursor-pointer items-center justify-center rounded-lg text-fg-dim hover:bg-mist hover:text-fg disabled:opacity-20"
+                          className="adm-icon"
                         >
                           <ArrowDown size={14} />
                         </button>
@@ -1286,7 +1012,7 @@ export default function AdminApp() {
                             setNewTagInput("");
                             setEditingProject({ ...proj });
                           }}
-                          className="flex cursor-pointer items-center gap-1 rounded-xl bg-mist px-3 py-1.5 text-[12px] font-medium text-fg transition-colors hover:bg-mist-strong"
+                          className="adm-chip inline-flex items-center gap-1.5"
                         >
                           <PencilSimple size={14} />
                           <span>แก้ไข</span>
@@ -1296,7 +1022,7 @@ export default function AdminApp() {
                           onClick={() =>
                             setDeleteConfirmTarget({ id: proj.id, title: proj.title })
                           }
-                          className="flex size-8 cursor-pointer items-center justify-center rounded-xl text-fg-dim transition-colors hover:bg-red-500/10 hover:text-red-500"
+                          className="adm-icon adm-icon--danger"
                         >
                           <Trash size={15} />
                         </button>
@@ -1309,7 +1035,7 @@ export default function AdminApp() {
               /* LIST VIEW */
               <div className="overflow-x-auto rounded-3xl border border-line bg-surface shadow-xs">
                 <table className="w-full min-w-[560px] text-left text-[13px]">
-                  <thead className="border-b border-line bg-mist/50 text-[11px] font-semibold tracking-wider text-fg-dim uppercase">
+                  <thead className="border-b border-line bg-mist/50 text-[13px] font-semibold tracking-wider text-fg-dim uppercase">
                     <tr>
                       <th className="py-3 pl-4 pr-2">ลำดับ</th>
                       <th className="px-4 py-3">ผลงาน</th>
@@ -1327,15 +1053,15 @@ export default function AdminApp() {
                             <span>#{idx + 1}</span>
                             <div className="flex flex-col">
                               <button
-                                disabled={idx === 0}
-                                onClick={() => handleReorder(idx, "up")}
+                                disabled={isFiltering || idx === 0}
+                                onClick={() => handleReorder(proj.id, "up")}
                                 className="cursor-pointer text-fg-dim hover:text-fg disabled:opacity-20"
                               >
                                 <ArrowUp size={12} />
                               </button>
                               <button
-                                disabled={idx === filteredProjects.length - 1}
-                                onClick={() => handleReorder(idx, "down")}
+                                disabled={isFiltering || idx === filteredProjects.length - 1}
+                                onClick={() => handleReorder(proj.id, "down")}
                                 className="cursor-pointer text-fg-dim hover:text-fg disabled:opacity-20"
                               >
                                 <ArrowDown size={12} />
@@ -1345,7 +1071,7 @@ export default function AdminApp() {
                         </td>
                         <td className="px-4 py-3">
                           <div className="flex items-center gap-3">
-                            <div className="size-10 shrink-0 overflow-hidden rounded-xl bg-mist ring-1 ring-black/[0.04]">
+                            <div className="size-10 shrink-0 overflow-hidden rounded-xl bg-bg ring-1 ring-black/[0.04]">
                               {proj.cover_url ? (
                                 <img
                                   src={proj.cover_url}
@@ -1353,14 +1079,14 @@ export default function AdminApp() {
                                   className="size-full object-cover"
                                 />
                               ) : (
-                                <div className="flex size-full items-center justify-center font-bold text-fg-dim text-[11px]">
+                                <div className="flex size-full items-center justify-center font-bold text-fg-dim text-[13px]">
                                   {proj.monogram || proj.title.slice(0, 2)}
                                 </div>
                               )}
                             </div>
                             <div>
                               <p className="font-semibold text-fg">{proj.title}</p>
-                              <p className="text-[12px] text-fg-dim">{proj.role_th || proj.role_en}</p>
+                              <p className="text-[13px] text-fg-dim">{proj.role_th || proj.role_en}</p>
                             </div>
                           </div>
                         </td>
@@ -1369,7 +1095,7 @@ export default function AdminApp() {
                             {(proj.categories || []).map((cat: string) => (
                               <span
                                 key={cat}
-                                className="rounded-full bg-mist px-2 py-0.5 text-[11px] font-medium text-fg-muted"
+                                className="rounded-full bg-mist px-2 py-0.5 text-[13px] font-medium text-fg-muted"
                               >
                                 {cat}
                               </span>
@@ -1384,7 +1110,7 @@ export default function AdminApp() {
                             onClick={() => handleToggleFeatured(proj)}
                             className={`cursor-pointer rounded-full p-1.5 transition-colors ${
                               proj.featured
-                                ? "text-amber-500 hover:text-amber-600"
+                                ? "text-warning hover:text-warning"
                                 : "text-fg-dim hover:text-fg"
                             }`}
                           >
@@ -1407,7 +1133,7 @@ export default function AdminApp() {
                               onClick={() =>
                                 setDeleteConfirmTarget({ id: proj.id, title: proj.title })
                               }
-                              className="rounded-lg p-1.5 text-fg-dim transition-colors hover:bg-red-500/10 hover:text-red-500 cursor-pointer"
+                              className="rounded-lg p-1.5 text-fg-dim transition-colors hover:bg-danger/10 hover:text-danger cursor-pointer"
                             >
                               <Trash size={16} />
                             </button>
@@ -1427,15 +1153,12 @@ export default function AdminApp() {
           <section className="space-y-6">
             <form onSubmit={handleSaveProfile} className="space-y-6">
               {/* Profile / About Photo */}
-              <div className="rounded-3xl border border-line bg-surface p-6 shadow-xs">
-                <div className="flex items-center justify-between border-b border-line pb-4">
+              <div className="adm-card">
+                <div className="flex items-center justify-between">
                   <div className="flex items-center gap-2.5">
-                    <span className="flex size-8 items-center justify-center rounded-xl bg-accent-soft text-accent">
-                      <Camera size={18} weight="bold" />
-                    </span>
                     <div>
-                      <h3 className="text-[16px] font-semibold text-fg">รูปภาพประจำตัว (About Photo)</h3>
-                      <p className="text-[12px] text-fg-muted">รูปภาพที่แสดงในหน้าแรก (ส่วน About) และหน้า /about ทั้งหมด</p>
+                      <h3 className="text-fg">รูปภาพประจำตัว</h3>
+                      <p className="text-[15px] text-fg-muted">รูปภาพที่แสดงในหน้าแรก (ส่วน About) และหน้า /about ทั้งหมด</p>
                     </div>
                   </div>
                   {profile.about?.photo_url && (
@@ -1448,7 +1171,7 @@ export default function AdminApp() {
                           about: { ...profile.about, photo_url: undefined },
                         });
                       }}
-                      className="flex cursor-pointer items-center gap-1 text-[12px] font-medium text-fg-dim hover:text-red-500"
+                      className="flex cursor-pointer items-center gap-1 text-[13px] font-medium text-fg-dim hover:text-danger"
                     >
                       <ArrowCounterClockwise size={14} />
                       <span>รีเซ็ตเป็นรูปเริ่มต้น</span>
@@ -1457,7 +1180,7 @@ export default function AdminApp() {
                 </div>
 
                 <div className="mt-5 flex flex-col gap-6 sm:flex-row sm:items-center">
-                  <div className="relative size-32 shrink-0 overflow-hidden rounded-2xl bg-mist ring-1 ring-black/[0.08] shadow-md">
+                  <div className="relative size-32 shrink-0 overflow-hidden rounded-2xl bg-bg ring-1 ring-black/[0.08] shadow-md">
                     <img
                       src={profile.about?.photo_url || "/about-photo.avif"}
                       alt="About portrait"
@@ -1465,7 +1188,7 @@ export default function AdminApp() {
                       style={{ objectPosition: "center 30%" }}
                     />
                     <div className="absolute inset-0 bg-gradient-to-t from-black/40 via-transparent to-transparent opacity-0 transition-opacity hover:opacity-100 flex items-end p-2">
-                      <span className="text-[10px] text-white/90 font-medium">ภาพตัวอย่าง</span>
+                      <span className="text-[13px] text-white/90 font-medium">ภาพตัวอย่าง</span>
                     </div>
                   </div>
 
@@ -1504,12 +1227,12 @@ export default function AdminApp() {
                       </label>
                     </div>
 
-                    <p className="text-[12px] text-fg-muted leading-relaxed">
+                    <p className="text-[15px] text-fg-muted leading-relaxed">
                       รองรับไฟล์ภาพ JPEG, PNG, WebP โดยระบบจะปรับขนาดและแปลงไฟล์ให้อัตโนมัติ พร้อมอัปเดตแสดงผลทันทีทั้งหน้าแรกและหน้า About
                     </p>
 
-                    <div>
-                      <label className="block text-[11px] text-fg-dim">หรือใส่ลิงก์รูปภาพโดยตรง (Direct Image URL)</label>
+                    <label className="adm-field">
+                      <span className="adm-label">หรือใส่ลิงก์รูปภาพโดยตรง</span>
                       <input
                         type="text"
                         placeholder="https://... หรือ /works/..."
@@ -1521,28 +1244,25 @@ export default function AdminApp() {
                             about: { ...profile.about, photo_url: e.target.value || undefined },
                           });
                         }}
-                        className="mt-1 w-full rounded-xl border border-line bg-mist/60 px-3 py-1.5 text-[12px] text-fg outline-none focus:border-accent focus:bg-surface"
+                        className="adm-input"
                       />
-                    </div>
+                    </label>
                   </div>
                 </div>
               </div>
 
               {/* Personal Details */}
-              <div className="rounded-3xl border border-line bg-surface p-6 shadow-xs">
-                <div className="flex items-center gap-2.5 border-b border-line pb-4">
-                  <span className="flex size-8 items-center justify-center rounded-xl bg-accent-soft text-accent">
-                    <User size={18} weight="bold" />
-                  </span>
+              <div className="adm-card">
+                <div className="flex items-center gap-2.5">
                   <div>
-                    <h3 className="text-[16px] font-semibold text-fg">ข้อมูลส่วนตัว (Personal Details)</h3>
-                    <p className="text-[12px] text-fg-muted">ชื่อ วันเกิด สถานะ และการศึกษา</p>
+                    <h3 className="text-fg">ข้อมูลส่วนตัว</h3>
+                    <p className="text-[15px] text-fg-muted">ชื่อ วันเกิด สถานะ และการศึกษา</p>
                   </div>
                 </div>
 
                 <div className="mt-5 grid grid-cols-1 gap-4 sm:grid-cols-2">
-                  <div>
-                    <label className="block text-[12px] font-medium text-fg-body">ชื่อ-นามสกุล (EN)</label>
+                  <label className="adm-field">
+                    <span className="adm-label">ชื่อ-นามสกุล (EN)</span>
                     <input
                       type="text"
                       value={profile.personal.fullName[0]}
@@ -1553,11 +1273,11 @@ export default function AdminApp() {
                           personal: { ...profile.personal, fullName: [e.target.value, profile.personal.fullName[1]] },
                         });
                       }}
-                      className="mt-1 w-full rounded-xl border border-line bg-mist/60 px-3.5 py-2.5 text-[13px] text-fg outline-none focus:border-accent focus:bg-surface"
+                      className="adm-input"
                     />
-                  </div>
-                  <div>
-                    <label className="block text-[12px] font-medium text-fg-body">ชื่อ-นามสกุล (TH)</label>
+                  </label>
+                  <label className="adm-field">
+                    <span className="adm-label">ชื่อ-นามสกุล (TH)</span>
                     <input
                       type="text"
                       value={profile.personal.fullName[1]}
@@ -1568,12 +1288,12 @@ export default function AdminApp() {
                           personal: { ...profile.personal, fullName: [profile.personal.fullName[0], e.target.value] },
                         });
                       }}
-                      className="mt-1 w-full rounded-xl border border-line bg-mist/60 px-3.5 py-2.5 text-[13px] text-fg outline-none focus:border-accent focus:bg-surface"
+                      className="adm-input"
                     />
-                  </div>
+                  </label>
 
-                  <div>
-                    <label className="block text-[12px] font-medium text-fg-body">ชื่อเล่น (EN)</label>
+                  <label className="adm-field">
+                    <span className="adm-label">ชื่อเล่น (EN)</span>
                     <input
                       type="text"
                       value={profile.personal.nickname[0]}
@@ -1584,11 +1304,11 @@ export default function AdminApp() {
                           personal: { ...profile.personal, nickname: [e.target.value, profile.personal.nickname[1]] },
                         });
                       }}
-                      className="mt-1 w-full rounded-xl border border-line bg-mist/60 px-3.5 py-2.5 text-[13px] text-fg outline-none focus:border-accent focus:bg-surface"
+                      className="adm-input"
                     />
-                  </div>
-                  <div>
-                    <label className="block text-[12px] font-medium text-fg-body">ชื่อเล่น (TH)</label>
+                  </label>
+                  <label className="adm-field">
+                    <span className="adm-label">ชื่อเล่น (TH)</span>
                     <input
                       type="text"
                       value={profile.personal.nickname[1]}
@@ -1599,12 +1319,12 @@ export default function AdminApp() {
                           personal: { ...profile.personal, nickname: [profile.personal.nickname[0], e.target.value] },
                         });
                       }}
-                      className="mt-1 w-full rounded-xl border border-line bg-mist/60 px-3.5 py-2.5 text-[13px] text-fg outline-none focus:border-accent focus:bg-surface"
+                      className="adm-input"
                     />
-                  </div>
+                  </label>
 
-                  <div>
-                    <label className="block text-[12px] font-medium text-fg-body">วันเกิด (EN)</label>
+                  <label className="adm-field">
+                    <span className="adm-label">วันเกิด (EN)</span>
                     <input
                       type="text"
                       value={profile.personal.birthday[0]}
@@ -1615,11 +1335,11 @@ export default function AdminApp() {
                           personal: { ...profile.personal, birthday: [e.target.value, profile.personal.birthday[1]] },
                         });
                       }}
-                      className="mt-1 w-full rounded-xl border border-line bg-mist/60 px-3.5 py-2.5 text-[13px] text-fg outline-none focus:border-accent focus:bg-surface"
+                      className="adm-input"
                     />
-                  </div>
-                  <div>
-                    <label className="block text-[12px] font-medium text-fg-body">วันเกิด (TH)</label>
+                  </label>
+                  <label className="adm-field">
+                    <span className="adm-label">วันเกิด (TH)</span>
                     <input
                       type="text"
                       value={profile.personal.birthday[1]}
@@ -1630,12 +1350,12 @@ export default function AdminApp() {
                           personal: { ...profile.personal, birthday: [profile.personal.birthday[0], e.target.value] },
                         });
                       }}
-                      className="mt-1 w-full rounded-xl border border-line bg-mist/60 px-3.5 py-2.5 text-[13px] text-fg outline-none focus:border-accent focus:bg-surface"
+                      className="adm-input"
                     />
-                  </div>
+                  </label>
 
-                  <div>
-                    <label className="block text-[12px] font-medium text-fg-body">ที่อยู่ (EN)</label>
+                  <label className="adm-field">
+                    <span className="adm-label">ที่อยู่ (EN)</span>
                     <input
                       type="text"
                       value={profile.personal.location[0]}
@@ -1646,11 +1366,11 @@ export default function AdminApp() {
                           personal: { ...profile.personal, location: [e.target.value, profile.personal.location[1]] },
                         });
                       }}
-                      className="mt-1 w-full rounded-xl border border-line bg-mist/60 px-3.5 py-2.5 text-[13px] text-fg outline-none focus:border-accent focus:bg-surface"
+                      className="adm-input"
                     />
-                  </div>
-                  <div>
-                    <label className="block text-[12px] font-medium text-fg-body">ที่อยู่ (TH)</label>
+                  </label>
+                  <label className="adm-field">
+                    <span className="adm-label">ที่อยู่ (TH)</span>
                     <input
                       type="text"
                       value={profile.personal.location[1]}
@@ -1661,12 +1381,12 @@ export default function AdminApp() {
                           personal: { ...profile.personal, location: [profile.personal.location[0], e.target.value] },
                         });
                       }}
-                      className="mt-1 w-full rounded-xl border border-line bg-mist/60 px-3.5 py-2.5 text-[13px] text-fg outline-none focus:border-accent focus:bg-surface"
+                      className="adm-input"
                     />
-                  </div>
+                  </label>
 
-                  <div>
-                    <label className="block text-[12px] font-medium text-fg-body">การศึกษา (EN)</label>
+                  <label className="adm-field">
+                    <span className="adm-label">การศึกษา (EN)</span>
                     <input
                       type="text"
                       value={profile.personal.education[0]}
@@ -1677,11 +1397,11 @@ export default function AdminApp() {
                           personal: { ...profile.personal, education: [e.target.value, profile.personal.education[1]] },
                         });
                       }}
-                      className="mt-1 w-full rounded-xl border border-line bg-mist/60 px-3.5 py-2.5 text-[13px] text-fg outline-none focus:border-accent focus:bg-surface"
+                      className="adm-input"
                     />
-                  </div>
-                  <div>
-                    <label className="block text-[12px] font-medium text-fg-body">การศึกษา (TH)</label>
+                  </label>
+                  <label className="adm-field">
+                    <span className="adm-label">การศึกษา (TH)</span>
                     <input
                       type="text"
                       value={profile.personal.education[1]}
@@ -1692,13 +1412,13 @@ export default function AdminApp() {
                           personal: { ...profile.personal, education: [profile.personal.education[0], e.target.value] },
                         });
                       }}
-                      className="mt-1 w-full rounded-xl border border-line bg-mist/60 px-3.5 py-2.5 text-[13px] text-fg outline-none focus:border-accent focus:bg-surface"
+                      className="adm-input"
                     />
-                  </div>
+                  </label>
 
                   {/* Status (สถานะ) */}
-                  <div>
-                    <label className="block text-[12px] font-medium text-fg-body">สถานะ (Status EN)</label>
+                  <label className="adm-field">
+                    <span className="adm-label">สถานะ (EN)</span>
                     <input
                       type="text"
                       placeholder="Single หรือ Available for work"
@@ -1713,11 +1433,11 @@ export default function AdminApp() {
                           },
                         });
                       }}
-                      className="mt-1 w-full rounded-xl border border-line bg-mist/60 px-3.5 py-2.5 text-[13px] text-fg outline-none focus:border-accent focus:bg-surface"
+                      className="adm-input"
                     />
-                  </div>
-                  <div>
-                    <label className="block text-[12px] font-medium text-fg-body">สถานะ (Status TH)</label>
+                  </label>
+                  <label className="adm-field">
+                    <span className="adm-label">สถานะ (TH)</span>
                     <input
                       type="text"
                       placeholder="โสด หรือ พร้อมรับงาน"
@@ -1732,12 +1452,12 @@ export default function AdminApp() {
                           },
                         });
                       }}
-                      className="mt-1 w-full rounded-xl border border-line bg-mist/60 px-3.5 py-2.5 text-[13px] text-fg outline-none focus:border-accent focus:bg-surface"
+                      className="adm-input"
                     />
-                  </div>
+                  </label>
 
                   <div className="sm:col-span-2 flex flex-wrap items-center gap-1.5 pt-1">
-                    <span className="text-[11px] text-fg-dim">สถานะด่วน (Quick Presets):</span>
+                    <span className="text-[13px] text-fg-dim">สถานะด่วน:</span>
                     {[
                       { en: "Single", th: "โสด" },
                       { en: "Available for work", th: "พร้อมรับงาน" },
@@ -1755,7 +1475,7 @@ export default function AdminApp() {
                             personal: { ...profile.personal, status: [st.en, st.th] },
                           });
                         }}
-                        className={`cursor-pointer rounded-lg px-2.5 py-1 text-[11px] font-medium transition-colors ${
+                        className={`cursor-pointer rounded-lg px-2.5 py-1 text-[13px] font-medium transition-colors ${
                           profile.personal.status?.[0] === st.en
                             ? "bg-accent text-white"
                             : "bg-mist text-fg-muted hover:bg-mist-strong hover:text-fg"
@@ -1769,21 +1489,18 @@ export default function AdminApp() {
               </div>
 
               {/* Taglines & About */}
-              <div className="rounded-3xl border border-line bg-surface p-6 shadow-xs">
-                <div className="flex items-center gap-2.5 border-b border-line pb-4">
-                  <span className="flex size-8 items-center justify-center rounded-xl bg-accent-soft text-accent">
-                    <Sparkle size={18} weight="bold" />
-                  </span>
+              <div className="adm-card">
+                <div className="flex items-center gap-2.5">
                   <div>
-                    <h3 className="text-[16px] font-semibold text-fg">สโลแกน & ข้อความแนะนำตัว (Hero & About)</h3>
-                    <p className="text-[12px] text-fg-muted">ข้อความคำโปรยที่แสดงในหน้าแรกและหน้า About</p>
+                    <h3 className="text-fg">สโลแกน & ข้อความแนะนำตัว</h3>
+                    <p className="text-[15px] text-fg-muted">ข้อความคำโปรยที่แสดงในหน้าแรกและหน้า About</p>
                   </div>
                 </div>
 
                 <div className="mt-5 space-y-4">
                   <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                    <div>
-                      <label className="block text-[12px] font-medium text-fg-body">หน้าแรก สโลแกน 1 (EN)</label>
+                    <label className="adm-field">
+                      <span className="adm-label">หน้าแรก สโลแกน 1 (EN)</span>
                       <input
                         type="text"
                         value={profile.home.tag1_en}
@@ -1791,11 +1508,11 @@ export default function AdminApp() {
                           setProfileHasChanges(true);
                           setProfile({ ...profile, home: { ...profile.home, tag1_en: e.target.value } });
                         }}
-                        className="mt-1 w-full rounded-xl border border-line bg-mist/60 px-3.5 py-2.5 text-[13px] text-fg outline-none focus:border-accent focus:bg-surface"
+                        className="adm-input"
                       />
-                    </div>
-                    <div>
-                      <label className="block text-[12px] font-medium text-fg-body">หน้าแรก สโลแกน 1 (TH)</label>
+                    </label>
+                    <label className="adm-field">
+                      <span className="adm-label">หน้าแรก สโลแกน 1 (TH)</span>
                       <input
                         type="text"
                         value={profile.home.tag1_th}
@@ -1803,14 +1520,14 @@ export default function AdminApp() {
                           setProfileHasChanges(true);
                           setProfile({ ...profile, home: { ...profile.home, tag1_th: e.target.value } });
                         }}
-                        className="mt-1 w-full rounded-xl border border-line bg-mist/60 px-3.5 py-2.5 text-[13px] text-fg outline-none focus:border-accent focus:bg-surface"
+                        className="adm-input"
                       />
-                    </div>
+                    </label>
                   </div>
 
                   <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                    <div>
-                      <label className="block text-[12px] font-medium text-fg-body">หน้าแรก สโลแกน 2 (EN)</label>
+                    <label className="adm-field">
+                      <span className="adm-label">หน้าแรก สโลแกน 2 (EN)</span>
                       <input
                         type="text"
                         value={profile.home.tag2_en}
@@ -1818,11 +1535,11 @@ export default function AdminApp() {
                           setProfileHasChanges(true);
                           setProfile({ ...profile, home: { ...profile.home, tag2_en: e.target.value } });
                         }}
-                        className="mt-1 w-full rounded-xl border border-line bg-mist/60 px-3.5 py-2.5 text-[13px] text-fg outline-none focus:border-accent focus:bg-surface"
+                        className="adm-input"
                       />
-                    </div>
-                    <div>
-                      <label className="block text-[12px] font-medium text-fg-body">หน้าแรก สโลแกน 2 (TH)</label>
+                    </label>
+                    <label className="adm-field">
+                      <span className="adm-label">หน้าแรก สโลแกน 2 (TH)</span>
                       <input
                         type="text"
                         value={profile.home.tag2_th}
@@ -1830,14 +1547,14 @@ export default function AdminApp() {
                           setProfileHasChanges(true);
                           setProfile({ ...profile, home: { ...profile.home, tag2_th: e.target.value } });
                         }}
-                        className="mt-1 w-full rounded-xl border border-line bg-mist/60 px-3.5 py-2.5 text-[13px] text-fg outline-none focus:border-accent focus:bg-surface"
+                        className="adm-input"
                       />
-                    </div>
+                    </label>
                   </div>
 
                   <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                    <div>
-                      <label className="block text-[12px] font-medium text-fg-body">เกี่ยวกับตัวเอง (About Desc EN)</label>
+                    <label className="adm-field">
+                      <span className="adm-label">เกี่ยวกับตัวเอง (About Desc EN)</span>
                       <textarea
                         rows={3}
                         value={profile.about.desc_en}
@@ -1845,11 +1562,11 @@ export default function AdminApp() {
                           setProfileHasChanges(true);
                           setProfile({ ...profile, about: { ...profile.about, desc_en: e.target.value } });
                         }}
-                        className="mt-1 w-full rounded-xl border border-line bg-mist/60 px-3.5 py-2 text-[13px] text-fg outline-none focus:border-accent focus:bg-surface"
+                        className="adm-input"
                       />
-                    </div>
-                    <div>
-                      <label className="block text-[12px] font-medium text-fg-body">เกี่ยวกับตัวเอง (About Desc TH)</label>
+                    </label>
+                    <label className="adm-field">
+                      <span className="adm-label">เกี่ยวกับตัวเอง (About Desc TH)</span>
                       <textarea
                         rows={3}
                         value={profile.about.desc_th}
@@ -1857,23 +1574,20 @@ export default function AdminApp() {
                           setProfileHasChanges(true);
                           setProfile({ ...profile, about: { ...profile.about, desc_th: e.target.value } });
                         }}
-                        className="mt-1 w-full rounded-xl border border-line bg-mist/60 px-3.5 py-2 text-[13px] text-fg outline-none focus:border-accent focus:bg-surface"
+                        className="adm-input"
                       />
-                    </div>
+                    </label>
                   </div>
                 </div>
               </div>
 
               {/* What I Do */}
-              <div className="rounded-3xl border border-line bg-surface p-6 shadow-xs">
-                <div className="flex items-center justify-between border-b border-line pb-4">
+              <div className="adm-card">
+                <div className="flex items-center justify-between">
                   <div className="flex items-center gap-2.5">
-                    <span className="flex size-8 items-center justify-center rounded-xl bg-accent-soft text-accent">
-                      <Briefcase size={18} weight="bold" />
-                    </span>
                     <div>
-                      <h3 className="text-[16px] font-semibold text-fg">สิ่งที่ฉันทำ (What I Do)</h3>
-                      <p className="text-[12px] text-fg-muted">จุดเด่นที่แสดงในหน้าแรกและหน้า About</p>
+                      <h3 className="text-fg">สิ่งที่ฉันทำ</h3>
+                      <p className="text-[15px] text-fg-muted">จุดเด่นที่แสดงในหน้าแรกและหน้า About</p>
                     </div>
                   </div>
                   <button
@@ -1894,9 +1608,9 @@ export default function AdminApp() {
 
                 <div className="mt-5 space-y-3">
                   {profile.what_i_do.map((item, idx) => (
-                    <div key={idx} className="rounded-2xl border border-line bg-mist/40 p-4">
+                    <div key={idx} className="adm-group">
                       <div className="flex items-center justify-between">
-                        <span className="text-[11px] font-bold tracking-wider text-accent uppercase">
+                        <span className="text-[13px] font-bold tracking-wider text-accent uppercase">
                           ข้อ 0{idx + 1}
                         </span>
                         {profile.what_i_do.length > 1 && (
@@ -1909,7 +1623,7 @@ export default function AdminApp() {
                                 what_i_do: profile.what_i_do.filter((_, i) => i !== idx),
                               });
                             }}
-                            className="flex size-7 cursor-pointer items-center justify-center rounded-lg text-fg-dim hover:bg-red-500/10 hover:text-red-500"
+                            className="adm-icon adm-icon--danger"
                             title="ลบข้อนี้"
                           >
                             <Trash size={14} />
@@ -1917,8 +1631,8 @@ export default function AdminApp() {
                         )}
                       </div>
                       <div className="mt-2 grid grid-cols-1 gap-3 sm:grid-cols-2">
-                        <div>
-                          <label className="block text-[11px] text-fg-dim">ภาษาอังกฤษ (EN)</label>
+                        <label className="adm-field">
+                          <span className="adm-label">ภาษาอังกฤษ (EN)</span>
                           <input
                             type="text"
                             value={item.en}
@@ -1928,11 +1642,11 @@ export default function AdminApp() {
                               next[idx].en = e.target.value;
                               setProfile({ ...profile, what_i_do: next });
                             }}
-                            className="mt-1 w-full rounded-xl border border-line bg-surface px-3 py-2 text-[13px] text-fg"
+                            className="adm-input"
                           />
-                        </div>
-                        <div>
-                          <label className="block text-[11px] text-fg-dim">ภาษาไทย (TH)</label>
+                        </label>
+                        <label className="adm-field">
+                          <span className="adm-label">ภาษาไทย (TH)</span>
                           <input
                             type="text"
                             value={item.th}
@@ -1942,9 +1656,9 @@ export default function AdminApp() {
                               next[idx].th = e.target.value;
                               setProfile({ ...profile, what_i_do: next });
                             }}
-                            className="mt-1 w-full rounded-xl border border-line bg-surface px-3 py-2 text-[13px] text-fg"
+                            className="adm-input"
                           />
-                        </div>
+                        </label>
                       </div>
                     </div>
                   ))}
@@ -1952,15 +1666,12 @@ export default function AdminApp() {
               </div>
 
               {/* Social Links */}
-              <div className="rounded-3xl border border-line bg-surface p-6 shadow-xs">
-                <div className="flex items-center justify-between border-b border-line pb-4">
+              <div className="adm-card">
+                <div className="flex items-center justify-between">
                   <div className="flex items-center gap-2.5">
-                    <span className="flex size-8 items-center justify-center rounded-xl bg-accent-soft text-accent">
-                      <Globe size={18} weight="bold" />
-                    </span>
                     <div>
-                      <h3 className="text-[16px] font-semibold text-fg">ช่องทางติดต่อ (Social Media)</h3>
-                      <p className="text-[12px] text-fg-muted">ลิงก์โซเชียลมีเดียสำหรับผู้ติดต่อ</p>
+                      <h3 className="text-fg">ช่องทางติดต่อ</h3>
+                      <p className="text-[15px] text-fg-muted">ลิงก์โซเชียลมีเดียสำหรับผู้ติดต่อ</p>
                     </div>
                   </div>
                   <button
@@ -1983,7 +1694,7 @@ export default function AdminApp() {
                   {profile.socials.map((s, idx) => (
                     <div
                       key={idx}
-                      className="flex flex-col sm:flex-row sm:items-center gap-2 rounded-2xl border border-line bg-mist/40 p-3 transition-colors hover:bg-mist/70"
+                      className="flex flex-col sm:flex-row sm:items-center gap-2 adm-group"
                     >
                       <div className="grid grid-cols-2 gap-2 sm:flex sm:items-center sm:gap-2">
                         <input
@@ -1996,7 +1707,7 @@ export default function AdminApp() {
                             next[idx].label = e.target.value;
                             setProfile({ ...profile, socials: next });
                           }}
-                          className="w-full sm:w-28 rounded-xl border border-line bg-surface px-3 py-2 text-[13px] text-fg"
+                          className="adm-input sm:w-28"
                         />
                         <input
                           type="text"
@@ -2008,7 +1719,7 @@ export default function AdminApp() {
                             next[idx].handle = e.target.value;
                             setProfile({ ...profile, socials: next });
                           }}
-                          className="w-full sm:w-36 rounded-xl border border-line bg-surface px-3 py-2 text-[13px] text-fg"
+                          className="adm-input sm:w-36"
                         />
                       </div>
                       <div className="flex flex-1 items-center gap-2">
@@ -2022,7 +1733,7 @@ export default function AdminApp() {
                             next[idx].href = e.target.value;
                             setProfile({ ...profile, socials: next });
                           }}
-                          className="min-w-0 flex-1 rounded-xl border border-line bg-surface px-3 py-2 text-[13px] text-fg"
+                          className="adm-input min-w-0 flex-1"
                         />
                         <a
                           href={s.href}
@@ -2042,7 +1753,7 @@ export default function AdminApp() {
                               socials: profile.socials.filter((_, i) => i !== idx),
                             });
                           }}
-                          className="flex size-9 shrink-0 cursor-pointer items-center justify-center rounded-xl text-fg-dim hover:bg-red-500/10 hover:text-red-500"
+                          className="adm-icon adm-icon--danger"
                           title="ลบ"
                         >
                           <Trash size={16} />
@@ -2053,20 +1764,7 @@ export default function AdminApp() {
                 </div>
               </div>
 
-              {/* Floating Save Bar */}
-              <div className="sticky bottom-6 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between rounded-2xl border border-line bg-surface/90 p-4 shadow-xl backdrop-blur-xl">
-                <span className="text-[13px] font-medium text-fg-muted text-center sm:text-left">
-                  {profileHasChanges ? "⚠️ มีการแก้ไขที่ยังไม่ได้บันทึก" : "ข้อมูลเป็นปัจจุบันแล้ว"}
-                </span>
-                <button
-                  type="submit"
-                  disabled={savingProfile}
-                  className="btn-primary cursor-pointer w-full sm:w-auto justify-center px-6 py-2.5 text-[14px]"
-                >
-                  <FloppyDisk size={16} weight="bold" />
-                  <span>{savingProfile ? "กำลังบันทึก..." : "บันทึกข้อมูลทั้งหมด"}</span>
-                </button>
-              </div>
+              <SaveBar dirty={profileHasChanges} saving={savingProfile} label="บันทึกข้อมูล" />
             </form>
           </section>
         )}
@@ -2075,22 +1773,22 @@ export default function AdminApp() {
         {activeTab === "girlfriend" && (
           <section className="space-y-6">
             <form onSubmit={handleSaveProfile} className="space-y-6">
-              <div className={`rounded-3xl border p-6 shadow-xs ${girlfriendVisible ? "border-line bg-surface" : "border-red-200 bg-red-50/40"}`}>
+              <div className="adm-card">
                 <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
                   <div className="flex items-start gap-3">
-                    <span className={`flex size-10 shrink-0 items-center justify-center rounded-2xl ${girlfriendVisible ? "bg-emerald-500/10 text-emerald-600" : "bg-red-500/10 text-red-500"}`}>
+                    <span className={`flex size-10 shrink-0 items-center justify-center rounded-2xl ${girlfriendVisible ? "bg-success/10 text-success" : "bg-danger/10 text-danger"}`}>
                       {girlfriendVisible ? <Eye size={20} weight="bold" /> : <EyeSlash size={20} weight="bold" />}
                     </span>
                     <div>
-                      <h3 className="text-[16px] font-semibold text-fg">การแสดงผลหน้าแฟน</h3>
-                      <p className="mt-1 text-[12px] leading-relaxed text-fg-muted">
+                      <h3 className="text-fg">การแสดงผลหน้าแฟน</h3>
+                      <p className="mt-1 text-[15px] leading-relaxed text-fg-muted">
                         เปิด/ปิดการ์ด “แฟนของผม” ในหน้าแรก และหน้า <code className="rounded bg-mist px-1 py-0.5">/mygirlfirends</code>
                       </p>
                     </div>
                   </div>
 
                   <label className="flex cursor-pointer items-center gap-3 self-start sm:self-auto">
-                    <span className={`text-[13px] font-semibold ${girlfriendVisible ? "text-emerald-600" : "text-fg-dim"}`}>
+                    <span className={`text-[13px] font-semibold ${girlfriendVisible ? "text-success" : "text-fg-dim"}`}>
                       {girlfriendVisible ? "เปิดอยู่" : "ปิดอยู่"}
                     </span>
                     <span className="relative inline-flex">
@@ -2100,32 +1798,29 @@ export default function AdminApp() {
                         onChange={(e) => updateGirlfriend({ isVisible: e.target.checked })}
                         className="peer sr-only"
                       />
-                      <span className="block h-7 w-12 rounded-full bg-mist-strong transition-colors peer-checked:bg-emerald-500 peer-focus-visible:ring-2 peer-focus-visible:ring-accent peer-focus-visible:ring-offset-2" />
+                      <span className="block h-7 w-12 rounded-full bg-mist-strong transition-colors peer-checked:bg-success peer-focus-visible:ring-2 peer-focus-visible:ring-accent peer-focus-visible:ring-offset-2" />
                       <span className="pointer-events-none absolute left-1 top-1 size-5 rounded-full bg-white shadow transition-transform peer-checked:translate-x-5" />
                     </span>
                   </label>
                 </div>
 
-                <p className="mt-4 rounded-xl bg-mist px-3 py-2 text-[11px] leading-relaxed text-fg-dim">
+                <p className="mt-4 rounded-xl bg-mist px-3 py-2 text-[13px] leading-relaxed text-fg-dim">
                   ข้อมูลยังอยู่ใน Supabase — ปิดแล้วหน้าเว็บจะซ่อนการ์ดและแสดงสถานะปิดที่หน้า /mygirlfirends
-                  <span className="mt-1 block font-medium text-amber-600">ต้อง build/deploy ใหม่เพื่อให้มีผลกับหน้าเว็บ</span>
+                  <span className="mt-1 block font-medium text-warning">ต้อง build/deploy ใหม่เพื่อให้มีผลกับหน้าเว็บ</span>
                 </p>
               </div>
 
-              <div className="rounded-3xl border border-line bg-surface p-6 shadow-xs">
-                <div className="flex flex-col gap-3 border-b border-line pb-4 sm:flex-row sm:items-center sm:justify-between">
+              <div className="adm-card">
+                <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                   <div className="flex items-center gap-2.5">
-                    <span className="flex size-8 items-center justify-center rounded-xl bg-accent-soft text-accent">
-                      <Heart size={18} weight="bold" />
-                    </span>
                     <div>
-                      <h3 className="text-[16px] font-semibold text-fg">ข้อมูลแฟน (Girlfriend)</h3>
-                      <p className="text-[12px] text-fg-muted">
+                      <h3 className="text-fg">ข้อมูลแฟน</h3>
+                      <p className="text-[15px] text-fg-muted">
                         แสดงในหน้า <a href="/mygirlfirends" target="_blank" className="text-accent hover:underline">/mygirlfirends</a> — เก็บใน Supabase
                       </p>
                     </div>
                   </div>
-                  <label className="flex cursor-pointer items-center gap-2 text-[12px] font-medium text-fg-body">
+                  <label className="flex cursor-pointer items-center gap-2 text-[13px] font-medium text-fg-body">
                     <input
                       type="checkbox"
                       checked={!profile.girlfriend.isPlaceholder}
@@ -2137,7 +1832,7 @@ export default function AdminApp() {
                 </div>
 
                 <div className="mt-5 flex flex-col gap-6 sm:flex-row sm:items-start">
-                  <div className="relative aspect-[4/5] w-32 shrink-0 overflow-hidden rounded-2xl bg-mist ring-1 ring-black/[0.08] shadow-md">
+                  <div className="relative aspect-[4/5] w-32 shrink-0 overflow-hidden rounded-2xl bg-bg ring-1 ring-black/[0.08] shadow-md">
                     {profile.girlfriend.photo ? (
                       <img
                         src={profile.girlfriend.photo}
@@ -2189,7 +1884,7 @@ export default function AdminApp() {
                         <button
                           type="button"
                           onClick={() => updateGirlfriend({ photo: undefined })}
-                          className="flex cursor-pointer items-center gap-1 rounded-xl border border-line px-3 py-2 text-[12px] font-medium text-fg-dim hover:text-red-500"
+                          className="flex cursor-pointer items-center gap-1 rounded-xl border border-line px-3 py-2 text-[13px] font-medium text-fg-dim hover:text-danger"
                         >
                           <ArrowCounterClockwise size={14} />
                           ลบรูป
@@ -2197,143 +1892,143 @@ export default function AdminApp() {
                       )}
                     </div>
 
-                    <div>
-                      <label className="block text-[11px] text-fg-dim">หรือใส่ลิงก์รูปภาพ (Direct Image URL)</label>
+                    <label className="adm-field">
+                      <span className="adm-label">หรือใส่ลิงก์รูปภาพ</span>
                       <input
                         type="text"
                         placeholder="https://... หรือ /girlfriend.avif"
                         value={profile.girlfriend.photo || ""}
                         onChange={(e) => updateGirlfriend({ photo: e.target.value || undefined })}
-                        className="mt-1 w-full rounded-xl border border-line bg-mist/60 px-3 py-1.5 text-[12px] text-fg outline-none focus:border-accent focus:bg-surface"
+                        className="adm-input"
                       />
-                    </div>
+                    </label>
                   </div>
                 </div>
               </div>
 
-              <div className="rounded-3xl border border-line bg-surface p-6 shadow-xs">
-                <h3 className="border-b border-line pb-4 text-[16px] font-semibold text-fg">ชื่อและวันเกิด</h3>
+              <div className="adm-card">
+                <h3 className="text-fg">ชื่อและวันเกิด</h3>
                 <div className="mt-5 grid grid-cols-1 gap-4 sm:grid-cols-2">
-                  <div>
-                    <label className="block text-[12px] font-medium text-fg-body">ชื่อจริง (EN)</label>
+                  <label className="adm-field">
+                    <span className="adm-label">ชื่อจริง (EN)</span>
                     <input
                       type="text"
                       value={profile.girlfriend.fullName.en}
                       onChange={(e) =>
                         updateGirlfriend({ fullName: { ...profile.girlfriend.fullName, en: e.target.value } })
                       }
-                      className="mt-1 w-full rounded-xl border border-line bg-mist/60 px-3.5 py-2.5 text-[13px] text-fg outline-none focus:border-accent focus:bg-surface"
+                      className="adm-input"
                     />
-                  </div>
-                  <div>
-                    <label className="block text-[12px] font-medium text-fg-body">ชื่อจริง (TH)</label>
+                  </label>
+                  <label className="adm-field">
+                    <span className="adm-label">ชื่อจริง (TH)</span>
                     <input
                       type="text"
                       value={profile.girlfriend.fullName.th}
                       onChange={(e) =>
                         updateGirlfriend({ fullName: { ...profile.girlfriend.fullName, th: e.target.value } })
                       }
-                      className="mt-1 w-full rounded-xl border border-line bg-mist/60 px-3.5 py-2.5 text-[13px] text-fg outline-none focus:border-accent focus:bg-surface"
+                      className="adm-input"
                     />
-                  </div>
-                  <div>
-                    <label className="block text-[12px] font-medium text-fg-body">ชื่อเล่น (EN)</label>
+                  </label>
+                  <label className="adm-field">
+                    <span className="adm-label">ชื่อเล่น (EN)</span>
                     <input
                       type="text"
                       value={profile.girlfriend.nickname.en}
                       onChange={(e) =>
                         updateGirlfriend({ nickname: { ...profile.girlfriend.nickname, en: e.target.value } })
                       }
-                      className="mt-1 w-full rounded-xl border border-line bg-mist/60 px-3.5 py-2.5 text-[13px] text-fg outline-none focus:border-accent focus:bg-surface"
+                      className="adm-input"
                     />
-                  </div>
-                  <div>
-                    <label className="block text-[12px] font-medium text-fg-body">ชื่อเล่น (TH)</label>
+                  </label>
+                  <label className="adm-field">
+                    <span className="adm-label">ชื่อเล่น (TH)</span>
                     <input
                       type="text"
                       value={profile.girlfriend.nickname.th}
                       onChange={(e) =>
                         updateGirlfriend({ nickname: { ...profile.girlfriend.nickname, th: e.target.value } })
                       }
-                      className="mt-1 w-full rounded-xl border border-line bg-mist/60 px-3.5 py-2.5 text-[13px] text-fg outline-none focus:border-accent focus:bg-surface"
+                      className="adm-input"
                     />
-                  </div>
-                  <div>
-                    <label className="block text-[12px] font-medium text-fg-body">วันเกิด (ใช้คำนวณอายุ)</label>
+                  </label>
+                  <label className="adm-field">
+                    <span className="adm-label">วันเกิด (ใช้คำนวณอายุ)</span>
                     <input
                       type="date"
                       value={profile.girlfriend.birthDate}
                       onChange={(e) => updateGirlfriend({ birthDate: e.target.value })}
-                      className="mt-1 w-full rounded-xl border border-line bg-mist/60 px-3.5 py-2.5 text-[13px] text-fg outline-none focus:border-accent focus:bg-surface"
+                      className="adm-input"
                     />
-                  </div>
-                  <div>
-                    <label className="block text-[12px] font-medium text-fg-body">คบกันตั้งแต่วันที่</label>
+                  </label>
+                  <label className="adm-field">
+                    <span className="adm-label">คบกันตั้งแต่วันที่</span>
                     <input
                       type="date"
                       value={profile.girlfriend.togetherSince || ""}
                       onChange={(e) => updateGirlfriend({ togetherSince: e.target.value || undefined })}
-                      className="mt-1 w-full rounded-xl border border-line bg-mist/60 px-3.5 py-2.5 text-[13px] text-fg outline-none focus:border-accent focus:bg-surface"
+                      className="adm-input"
                     />
-                  </div>
-                  <div>
-                    <label className="block text-[12px] font-medium text-fg-body">บ้านเกิด (EN)</label>
+                  </label>
+                  <label className="adm-field">
+                    <span className="adm-label">บ้านเกิด (EN)</span>
                     <input
                       type="text"
                       value={profile.girlfriend.hometown.en}
                       onChange={(e) =>
                         updateGirlfriend({ hometown: { ...profile.girlfriend.hometown, en: e.target.value } })
                       }
-                      className="mt-1 w-full rounded-xl border border-line bg-mist/60 px-3.5 py-2.5 text-[13px] text-fg outline-none focus:border-accent focus:bg-surface"
+                      className="adm-input"
                     />
-                  </div>
-                  <div>
-                    <label className="block text-[12px] font-medium text-fg-body">บ้านเกิด (TH)</label>
+                  </label>
+                  <label className="adm-field">
+                    <span className="adm-label">บ้านเกิด (TH)</span>
                     <input
                       type="text"
                       value={profile.girlfriend.hometown.th}
                       onChange={(e) =>
                         updateGirlfriend({ hometown: { ...profile.girlfriend.hometown, th: e.target.value } })
                       }
-                      className="mt-1 w-full rounded-xl border border-line bg-mist/60 px-3.5 py-2.5 text-[13px] text-fg outline-none focus:border-accent focus:bg-surface"
+                      className="adm-input"
                     />
-                  </div>
+                  </label>
                 </div>
               </div>
 
-              <div className="rounded-3xl border border-line bg-surface p-6 shadow-xs">
-                <h3 className="border-b border-line pb-4 text-[16px] font-semibold text-fg">แนะนำตัวสั้น ๆ</h3>
+              <div className="adm-card">
+                <h3 className="text-fg">แนะนำตัวสั้น ๆ</h3>
                 <div className="mt-5 grid grid-cols-1 gap-4 sm:grid-cols-2">
-                  <div>
-                    <label className="block text-[12px] font-medium text-fg-body">Bio (EN)</label>
+                  <label className="adm-field">
+                    <span className="adm-label">Bio (EN)</span>
                     <textarea
                       rows={4}
                       value={profile.girlfriend.bio.en}
                       onChange={(e) => updateGirlfriend({ bio: { ...profile.girlfriend.bio, en: e.target.value } })}
-                      className="mt-1 w-full resize-y rounded-xl border border-line bg-mist/60 px-3.5 py-2.5 text-[13px] leading-relaxed text-fg outline-none focus:border-accent focus:bg-surface"
+                      className="adm-input"
                     />
-                  </div>
-                  <div>
-                    <label className="block text-[12px] font-medium text-fg-body">Bio (TH)</label>
+                  </label>
+                  <label className="adm-field">
+                    <span className="adm-label">Bio (TH)</span>
                     <textarea
                       rows={4}
                       value={profile.girlfriend.bio.th}
                       onChange={(e) => updateGirlfriend({ bio: { ...profile.girlfriend.bio, th: e.target.value } })}
-                      className="mt-1 w-full resize-y rounded-xl border border-line bg-mist/60 px-3.5 py-2.5 text-[13px] leading-relaxed text-fg outline-none focus:border-accent focus:bg-surface"
+                      className="adm-input"
                     />
-                  </div>
+                  </label>
                 </div>
               </div>
 
-              <div className="rounded-3xl border border-line bg-surface p-6 shadow-xs">
-                <div className="flex items-center justify-between border-b border-line pb-4">
-                  <h3 className="text-[16px] font-semibold text-fg">สิ่งที่เธอชอบ</h3>
+              <div className="adm-card">
+                <div className="flex items-center justify-between">
+                  <h3 className="text-fg">สิ่งที่เธอชอบ</h3>
                   <button
                     type="button"
                     onClick={() =>
                       updateGirlfriend({ likes: [...profile.girlfriend.likes, { th: "", en: "" }] })
                     }
-                    className="flex cursor-pointer items-center gap-1 rounded-xl bg-mist px-3 py-1.5 text-[12px] font-medium text-fg hover:bg-mist-strong"
+                    className="flex cursor-pointer items-center gap-1 rounded-xl bg-mist px-3 py-1.5 text-[13px] font-medium text-fg hover:bg-mist-strong"
                   >
                     <Plus size={14} weight="bold" /> เพิ่ม
                   </button>
@@ -2346,14 +2041,14 @@ export default function AdminApp() {
                         placeholder="EN"
                         value={like.en}
                         onChange={(e) => updateGirlfriendLike(index, "en", e.target.value)}
-                        className="w-full rounded-xl border border-line bg-mist/60 px-3 py-2 text-[13px] text-fg outline-none focus:border-accent focus:bg-surface"
+                        className="adm-input"
                       />
                       <input
                         type="text"
                         placeholder="TH"
                         value={like.th}
                         onChange={(e) => updateGirlfriendLike(index, "th", e.target.value)}
-                        className="w-full rounded-xl border border-line bg-mist/60 px-3 py-2 text-[13px] text-fg outline-none focus:border-accent focus:bg-surface"
+                        className="adm-input"
                       />
                       <button
                         type="button"
@@ -2362,7 +2057,7 @@ export default function AdminApp() {
                             likes: profile.girlfriend.likes.filter((_, i) => i !== index),
                           })
                         }
-                        className="flex size-9 shrink-0 cursor-pointer items-center justify-center rounded-xl text-fg-dim hover:bg-red-500/10 hover:text-red-500"
+                        className="adm-icon adm-icon--danger"
                         aria-label="ลบรายการ"
                       >
                         <Trash size={15} />
@@ -2372,19 +2067,7 @@ export default function AdminApp() {
                 </div>
               </div>
 
-              <div className="sticky bottom-6 flex flex-col gap-3 rounded-2xl border border-line bg-surface/90 p-4 shadow-xl backdrop-blur-xl sm:flex-row sm:items-center sm:justify-between">
-                <span className="text-center text-[13px] font-medium text-fg-muted sm:text-left">
-                  {profileHasChanges ? "⚠️ มีการแก้ไขที่ยังไม่ได้บันทึก" : "ข้อมูลเป็นปัจจุบันแล้ว"}
-                </span>
-                <button
-                  type="submit"
-                  disabled={savingProfile}
-                  className="btn-primary w-full cursor-pointer justify-center px-6 py-2.5 text-[14px] sm:w-auto"
-                >
-                  <FloppyDisk size={16} weight="bold" />
-                  <span>{savingProfile ? "กำลังบันทึก..." : "บันทึกข้อมูลแฟน"}</span>
-                </button>
-              </div>
+              <SaveBar dirty={profileHasChanges} saving={savingProfile} label="บันทึกข้อมูลแฟน" />
             </form>
           </section>
         )}
@@ -2393,86 +2076,9 @@ export default function AdminApp() {
         {activeTab === "partners" && (
           <section className="space-y-6">
             <form onSubmit={handleSaveProfile} className="space-y-6">
-              {/* Header Box */}
-              <div className="rounded-3xl border border-line bg-surface p-6 shadow-xs">
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-line pb-4">
-                  <div className="flex items-center gap-3">
-                    <span className="flex size-10 items-center justify-center rounded-2xl bg-accent-soft text-accent">
-                      <Users size={22} weight="bold" />
-                    </span>
-                    <div>
-                      <h3 className="text-[17px] font-semibold text-fg">พาร์ทเนอร์และลูกค้าที่ร่วมงาน</h3>
-                      <p className="text-[13px] text-fg-muted">
-                        จัดการรายชื่อพาร์ทเนอร์และลูกค้าที่แสดงในหน้าแรก Hero section (รองรับแยกโลโก้ธีมสว่าง/มืด และลิ้งก์)
-                      </p>
-                    </div>
-                  </div>
-                  <div className="flex flex-wrap items-center gap-2">
-                    <button
-                      type="button"
-                      onClick={handleResetPartnersToDefault}
-                      className="inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-line bg-surface px-3 py-1.5 text-[13px] font-medium text-fg-muted hover:border-line-strong hover:bg-mist hover:text-fg transition-colors"
-                      title="รีเซ็ตเป็น 4 พาร์ทเนอร์เริ่มต้น"
-                    >
-                      <ArrowCounterClockwise size={15} weight="bold" />
-                      <span>รีเซ็ตเริ่มต้น</span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={handleAddPartner}
-                      className="btn-primary cursor-pointer px-4 py-2 text-[13px]"
-                    >
-                      <Plus size={16} weight="bold" />
-                      <span>เพิ่มพาร์ทเนอร์ใหม่</span>
-                    </button>
-                  </div>
-                </div>
-
-                {/* Live Preview Box */}
-                <div className="mt-6 space-y-3">
-                  <div className="flex items-center justify-between">
-                    <span className="text-[12px] font-semibold uppercase tracking-wider text-fg-dim">
-                      ภาพตัวอย่างแสดงผลจริง (Live Preview)
-                    </span>
-                    <span className="text-[11px] text-fg-dim">
-                      หมุนวนอัตโนมัติเหมือนบนหน้าแรก
-                    </span>
-                  </div>
-
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                    {/* Light theme preview box */}
-                    <div className="rounded-2xl border border-neutral-200 bg-white p-4 shadow-xs text-neutral-900">
-                      <div className="mb-2 flex items-center justify-between text-[11px] font-medium text-neutral-500">
-                        <span>☀️ ธีมสว่าง (Light Theme) — ใช้โลโก้สีดำ</span>
-                        <span className="text-[10px] bg-neutral-100 text-neutral-600 rounded px-1.5 py-0.5">Preview</span>
-                      </div>
-                      <div className="py-2 flex items-center justify-center overflow-hidden">
-                        <LogoBlurRow
-                          logos={profile.partners && profile.partners.length > 0 ? profile.partners : defaultPartners}
-                          desktopCount={3}
-                          mobileCount={2}
-                          forceTheme="light"
-                        />
-                      </div>
-                    </div>
-
-                    {/* Dark theme preview box */}
-                    <div className="rounded-2xl border border-neutral-800 bg-neutral-950 p-4 shadow-xs text-white">
-                      <div className="mb-2 flex items-center justify-between text-[11px] font-medium text-neutral-400">
-                        <span>🌙 ธีมมืด (Dark Theme) — ใช้โลโก้สีขาว</span>
-                        <span className="text-[10px] bg-neutral-800 text-neutral-300 rounded px-1.5 py-0.5">Preview</span>
-                      </div>
-                      <div className="py-2 flex items-center justify-center overflow-hidden">
-                        <LogoBlurRow
-                          logos={profile.partners && profile.partners.length > 0 ? profile.partners : defaultPartners}
-                          desktopCount={3}
-                          mobileCount={2}
-                          forceTheme="dark"
-                        />
-                      </div>
-                    </div>
-                  </div>
-                </div>
+              <div className="adm-card">
+                <h3 className="mb-4">ตัวอย่างบนหน้าแรก</h3>
+                <PartnerPreview partners={partnerList} />
               </div>
 
               {/* Partner Cards List */}
@@ -2487,7 +2093,7 @@ export default function AdminApp() {
                     return (
                       <div
                         key={index}
-                        className="rounded-3xl border border-line bg-surface p-5 sm:p-6 shadow-xs space-y-4 transition-all"
+                        className="adm-card space-y-4 transition-all"
                       >
                         {/* Card top bar */}
                         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-line pb-3.5">
@@ -2497,7 +2103,7 @@ export default function AdminApp() {
                             </div>
                             <div>
                               <div className="flex items-center gap-2">
-                                <span className="text-[11px] font-mono text-fg-dim">#{index + 1}</span>
+                                <span className="text-[13px] font-mono text-fg-dim">#{index + 1}</span>
                                 <h4 className="text-[15px] font-semibold text-fg">
                                   {partner.name || "ยังไม่ได้ตั้งชื่อ"}
                                 </h4>
@@ -2507,13 +2113,13 @@ export default function AdminApp() {
                                   href={partner.href}
                                   target="_blank"
                                   rel="noopener noreferrer"
-                                  className="inline-flex items-center gap-1 text-[12px] text-accent hover:underline"
+                                  className="inline-flex items-center gap-1 text-[13px] text-accent hover:underline"
                                 >
                                   <span>{partner.href}</span>
                                   <ArrowSquareOut size={12} />
                                 </a>
                               ) : (
-                                <span className="text-[12px] text-fg-dim">ไม่มีลิ้งก์ (แสดงเป็นป้ายชื่อ)</span>
+                                <span className="text-[13px] text-fg-dim">ไม่มีลิ้งก์ (แสดงเป็นป้ายชื่อ)</span>
                               )}
                             </div>
                           </div>
@@ -2524,7 +2130,7 @@ export default function AdminApp() {
                               type="button"
                               onClick={() => handleReorderPartner(index, "up")}
                               disabled={index === 0}
-                              className="flex size-8 cursor-pointer items-center justify-center rounded-full border border-line bg-surface text-fg-dim transition-colors hover:border-line-strong hover:bg-mist hover:text-fg disabled:opacity-20 disabled:cursor-not-allowed"
+                              className="adm-icon"
                               title="ย้ายขึ้น"
                             >
                               <ArrowUp size={15} weight="bold" />
@@ -2533,7 +2139,7 @@ export default function AdminApp() {
                               type="button"
                               onClick={() => handleReorderPartner(index, "down")}
                               disabled={index === (profile.partners || defaultPartners).length - 1}
-                              className="flex size-8 cursor-pointer items-center justify-center rounded-full border border-line bg-surface text-fg-dim transition-colors hover:border-line-strong hover:bg-mist hover:text-fg disabled:opacity-20 disabled:cursor-not-allowed"
+                              className="adm-icon"
                               title="ย้ายลง"
                             >
                               <ArrowDown size={15} weight="bold" />
@@ -2541,7 +2147,7 @@ export default function AdminApp() {
                             <button
                               type="button"
                               onClick={() => handleDeletePartner(index)}
-                              className="flex size-8 cursor-pointer items-center justify-center rounded-full border border-line bg-surface text-red-500 transition-colors hover:border-red-500/40 hover:bg-red-500/10 ml-0.5"
+                              className="adm-icon adm-icon--danger"
                               title="ลบพาร์ทเนอร์นี้"
                             >
                               <Trash size={15} weight="bold" />
@@ -2551,24 +2157,24 @@ export default function AdminApp() {
 
                         {/* Fields Grid */}
                         <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                          <div>
-                            <label className="mb-1.5 block text-[13px] font-medium text-fg">
+                          <label className="adm-field">
+                            <span className="adm-label">
                               ชื่อพาร์ทเนอร์ / ลูกค้า
-                            </label>
+                            </span>
                             <input
                               type="text"
                               value={partner.name}
                               onChange={(e) => handleUpdatePartner(index, { name: e.target.value })}
                               placeholder="เช่น Zexta Studio"
-                              className="input-field w-full text-[13px]"
+                              className="adm-input"
                               required
                             />
-                          </div>
+                          </label>
 
-                          <div>
-                            <label className="mb-1.5 block text-[13px] font-medium text-fg">
+                          <label className="adm-field">
+                            <span className="adm-label">
                               เว็บไซต์ / ลิ้งก์ (ไม่ใส่ก็ได้)
-                            </label>
+                            </span>
                             <div className="relative">
                               <Globe size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-fg-dim" />
                               <input
@@ -2576,43 +2182,43 @@ export default function AdminApp() {
                                 value={partner.href || ""}
                                 onChange={(e) => handleUpdatePartner(index, { href: e.target.value })}
                                 placeholder="https://..."
-                                className="input-field w-full pl-8 text-[13px]"
+                                className="adm-input !pl-8"
                               />
                             </div>
-                          </div>
+                          </label>
 
-                          <div>
-                            <label className="mb-1.5 block text-[13px] font-medium text-fg">
+                          <label className="adm-field">
+                            <span className="adm-label">
                               ตัวย่อ / Monogram
-                            </label>
+                            </span>
                             <input
                               type="text"
                               maxLength={4}
                               value={partner.monogram || ""}
                               onChange={(e) => handleUpdatePartner(index, { monogram: e.target.value.toUpperCase() })}
                               placeholder="เช่น ZS, FY, AL"
-                              className="input-field w-full text-[13px] font-mono uppercase"
+                              className="adm-input font-mono uppercase"
                             />
-                            <p className="mt-1 text-[11px] text-fg-dim">
+                            <p className="mt-1 text-[13px] text-fg-dim">
                               แสดงเป็นตัวย่อเมื่อไม่มีรูปภาพโลโก้
                             </p>
-                          </div>
+                          </label>
                         </div>
 
                         {/* Logo Uploads: Light & Dark */}
                         <div className="grid grid-cols-1 md:grid-cols-2 gap-4 pt-1">
                           {/* Light Logo (For Light Theme - Black Logo) */}
-                          <div className="rounded-2xl border border-line bg-mist/40 p-4 space-y-3">
+                          <div className="adm-group space-y-3">
                             <div className="flex items-center justify-between">
                               <label className="text-[13px] font-semibold text-fg flex items-center gap-1.5">
-                                <span>☀️ โลโก้ธีมสว่าง</span>
-                                <span className="text-[11px] font-normal text-fg-muted">(โลโก้สีดำ / สีเข้ม)</span>
+                                <span>โลโก้ธีมสว่าง</span>
+                                <span className="text-[13px] font-normal text-fg-muted">(โลโก้สีดำ / สีเข้ม)</span>
                               </label>
                               {partner.image && (
                                 <button
                                   type="button"
                                   onClick={() => handleUpdatePartner(index, { image: "" })}
-                                  className="text-[11px] text-red-500 hover:underline"
+                                  className="text-[13px] text-danger hover:underline"
                                 >
                                   ลบรูป
                                 </button>
@@ -2629,7 +2235,7 @@ export default function AdminApp() {
                                     className="max-h-full max-w-full object-contain"
                                   />
                                 ) : (
-                                  <span className="font-mono text-[11px] text-neutral-400 font-bold">
+                                  <span className="font-mono text-[13px] text-neutral-400 font-bold">
                                     {partner.monogram || "NONE"}
                                   </span>
                                 )}
@@ -2641,10 +2247,10 @@ export default function AdminApp() {
                                   value={partner.image || ""}
                                   onChange={(e) => handleUpdatePartner(index, { image: e.target.value })}
                                   placeholder="/works/... หรือ data:image/..."
-                                  className="input-field w-full text-[12px] font-mono"
+                                  className="adm-input font-mono"
                                 />
                                 <div className="flex items-center gap-2">
-                                  <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-line bg-surface px-3 py-1.5 text-[12px] font-medium text-fg hover:border-line-strong hover:bg-mist transition-colors">
+                                  <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-line bg-surface px-3 py-1.5 text-[13px] font-medium text-fg hover:border-line-strong hover:bg-mist transition-colors">
                                     <UploadSimple size={14} weight="bold" />
                                     <span>{isUploadingLight ? "กำลังอัปโหลด..." : "อัปโหลดรูป/SVG"}</span>
                                     <input
@@ -2658,24 +2264,24 @@ export default function AdminApp() {
                                       }}
                                     />
                                   </label>
-                                  <span className="text-[11px] text-fg-dim">รองรับ SVG, PNG, WebP</span>
+                                  <span className="text-[13px] text-fg-dim">รองรับ SVG, PNG, WebP</span>
                                 </div>
                               </div>
                             </div>
                           </div>
 
                           {/* Dark Logo (For Dark Theme - White Logo) */}
-                          <div className="rounded-2xl border border-line bg-mist/40 p-4 space-y-3">
+                          <div className="adm-group space-y-3">
                             <div className="flex items-center justify-between">
                               <label className="text-[13px] font-semibold text-fg flex items-center gap-1.5">
-                                <span>🌙 โลโก้ธีมมืด</span>
-                                <span className="text-[11px] font-normal text-fg-muted">(โลโก้สีขาว / สีสว่าง)</span>
+                                <span>โลโก้ธีมมืด</span>
+                                <span className="text-[13px] font-normal text-fg-muted">(โลโก้สีขาว / สีสว่าง)</span>
                               </label>
                               {partner.imageDark && (
                                 <button
                                   type="button"
                                   onClick={() => handleUpdatePartner(index, { imageDark: "" })}
-                                  className="text-[11px] text-red-500 hover:underline"
+                                  className="text-[13px] text-danger hover:underline"
                                 >
                                   ลบรูป
                                 </button>
@@ -2692,7 +2298,7 @@ export default function AdminApp() {
                                     className="max-h-full max-w-full object-contain"
                                   />
                                 ) : (
-                                  <span className="font-mono text-[11px] text-neutral-500 font-bold">
+                                  <span className="font-mono text-[13px] text-neutral-500 font-bold">
                                     {partner.monogram || "NONE"}
                                   </span>
                                 )}
@@ -2704,10 +2310,10 @@ export default function AdminApp() {
                                   value={partner.imageDark || ""}
                                   onChange={(e) => handleUpdatePartner(index, { imageDark: e.target.value })}
                                   placeholder="/works/... หรือ data:image/..."
-                                  className="input-field w-full text-[12px] font-mono"
+                                  className="adm-input font-mono"
                                 />
                                 <div className="flex items-center gap-2">
-                                  <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-line bg-surface px-3 py-1.5 text-[12px] font-medium text-fg hover:border-line-strong hover:bg-mist transition-colors">
+                                  <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-line bg-surface px-3 py-1.5 text-[13px] font-medium text-fg hover:border-line-strong hover:bg-mist transition-colors">
                                     <UploadSimple size={14} weight="bold" />
                                     <span>{isUploadingDark ? "กำลังอัปโหลด..." : "อัปโหลดรูป/SVG"}</span>
                                     <input
@@ -2721,7 +2327,7 @@ export default function AdminApp() {
                                       }}
                                     />
                                   </label>
-                                  <span className="text-[11px] text-fg-dim">รองรับ SVG, PNG, WebP</span>
+                                  <span className="text-[13px] text-fg-dim">รองรับ SVG, PNG, WebP</span>
                                 </div>
                               </div>
                             </div>
@@ -2729,7 +2335,7 @@ export default function AdminApp() {
                         </div>
 
                         {/* Presets Chips */}
-                        <div className="flex flex-wrap items-center gap-1.5 pt-1 text-[11px] text-fg-dim">
+                        <div className="flex flex-wrap items-center gap-1.5 pt-1 text-[13px] text-fg-dim">
                           <span>เติมค่าด่วนจากพาร์ทเนอร์แนะนำ:</span>
                           {AVAILABLE_PARTNER_PRESETS.map((preset) => (
                             <button
@@ -2768,95 +2374,69 @@ export default function AdminApp() {
                 </button>
               </div>
 
-              {/* Bottom Sticky Save Bar */}
-              <div className="sticky bottom-6 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between rounded-2xl border border-line bg-surface/90 p-4 shadow-xl backdrop-blur-xl">
-                <span className="text-[13px] font-medium text-fg-muted text-center sm:text-left">
-                  {profileHasChanges ? "⚠️ มีการแก้ไขที่ยังไม่ได้บันทึก" : "ข้อมูลพาร์ทเนอร์เป็นปัจจุบันแล้ว"}
-                </span>
-                <button
-                  type="submit"
-                  disabled={savingProfile}
-                  className="btn-primary cursor-pointer w-full sm:w-auto justify-center px-6 py-2.5 text-[14px]"
-                >
-                  <FloppyDisk size={16} weight="bold" />
-                  <span>{savingProfile ? "กำลังบันทึก..." : "บันทึกข้อมูลพาร์ทเนอร์ทั้งหมด"}</span>
-                </button>
-              </div>
+              <SaveBar dirty={profileHasChanges} saving={savingProfile} label="บันทึกพาร์ทเนอร์" />
             </form>
           </section>
         )}
 
         {/* TAB 4: ACCOUNT & SECURITY */}
         {activeTab === "account" && (
-          <section className="mx-auto max-w-xl space-y-6">
-            <div className="rounded-3xl border border-line bg-surface p-6 shadow-xs">
-              <div className="flex items-center gap-2.5 border-b border-line pb-4">
-                <span className="flex size-8 items-center justify-center rounded-xl bg-accent-soft text-accent">
-                  <LockKey size={18} weight="bold" />
-                </span>
+          <section className="max-w-xl space-y-6">
+            <div className="adm-card">
+              <div className="flex items-center gap-2.5">
                 <div>
-                  <h3 className="text-[16px] font-semibold text-fg">ความปลอดภัยของบัญชีผู้ดูแล</h3>
-                  <p className="text-[12px] text-fg-muted">
-                    คุณกำลังเข้าสู่ระบบในชื่อผู้ใช้ <strong>@{sessionUser}</strong>
+                  <h3 className="text-fg">ความปลอดภัยของบัญชีผู้ดูแล</h3>
+                  <p className="text-[15px] text-fg-muted">
+                    เข้าสู่ระบบด้วย <strong className="break-all">{sessionUser}</strong>
                   </p>
                 </div>
               </div>
 
               <form onSubmit={handleChangePassword} className="mt-5 space-y-4">
-                <div>
-                  <label className="block text-[13px] font-medium text-fg-body">
-                    เปลี่ยนชื่อผู้ใช้ใหม่ (เว้นว่างไว้ถ้าใช้ชื่อเดิม)
-                  </label>
-                  <input
-                    type="text"
-                    value={newUsername}
-                    onChange={(e) => setNewUsername(e.target.value)}
-                    placeholder={sessionUser || ""}
-                    className="mt-1.5 w-full rounded-2xl border border-line bg-mist/60 px-4 py-2.5 text-[14px] text-fg outline-none focus:border-accent focus:bg-surface"
-                  />
-                </div>
-
-                <div>
-                  <label className="block text-[13px] font-medium text-fg-body">
-                    รหัสผ่านปัจจุบัน (Current Password) *
-                  </label>
+                <label className="adm-field">
+                  <span className="adm-label">
+                    รหัสผ่านปัจจุบัน *
+                  </span>
                   <input
                     type="password"
                     required
+                    autoComplete="current-password"
                     value={oldPassword}
                     onChange={(e) => setOldPassword(e.target.value)}
                     placeholder="••••••••"
-                    className="mt-1.5 w-full rounded-2xl border border-line bg-mist/60 px-4 py-2.5 text-[14px] text-fg outline-none focus:border-accent focus:bg-surface"
+                    className="adm-input"
                   />
-                </div>
+                </label>
 
-                <div>
-                  <label className="block text-[13px] font-medium text-fg-body">
-                    รหัสผ่านใหม่ (New Password) *
-                  </label>
+                <label className="adm-field">
+                  <span className="adm-label">
+                    รหัสผ่านใหม่ *
+                  </span>
                   <input
                     type="password"
                     required
+                    autoComplete="new-password"
                     value={newPassword}
                     onChange={(e) => setNewPassword(e.target.value)}
-                    placeholder="ความยาวอย่างน้อย 6 ตัวอักษร"
-                    className="mt-1.5 w-full rounded-2xl border border-line bg-mist/60 px-4 py-2.5 text-[14px] text-fg outline-none focus:border-accent focus:bg-surface"
+                    placeholder="อย่างน้อย 8 ตัวอักษร"
+                    className="adm-input"
                   />
-                </div>
+                </label>
 
-                <div>
-                  <label className="block text-[13px] font-medium text-fg-body">
-                    ยืนยันรหัสผ่านใหม่ (Confirm New Password) *
-                  </label>
+                <label className="adm-field">
+                  <span className="adm-label">
+                    ยืนยันรหัสผ่านใหม่ *
+                  </span>
                   <input
                     type="password"
                     required
+                    autoComplete="new-password"
                     value={confirmNewPassword}
                     onChange={(e) => setConfirmNewPassword(e.target.value)}
                     placeholder="••••••••"
-                    className="mt-1.5 w-full rounded-2xl border border-line bg-mist/60 px-4 py-2.5 text-[14px] text-fg outline-none focus:border-accent focus:bg-surface"
+                    className="adm-input"
                   />
-                </div>
+                </label>
 
                 <button
                   type="submit"
@@ -2869,7 +2449,7 @@ export default function AdminApp() {
             </div>
           </section>
         )}
-      </main>
+      </div>
 
       {/* PROJECT ADD / EDIT MODAL WITH LIVE PREVIEW */}
       <AnimatePresence>
@@ -2882,6 +2462,8 @@ export default function AdminApp() {
             }}
           >
             <motion.div
+              role="dialog"
+              aria-modal="true"
               data-lenis-prevent
               onWheel={(e) => e.stopPropagation()}
               initial={{ opacity: 0, scale: 0.95, y: 15 }}
@@ -2892,9 +2474,6 @@ export default function AdminApp() {
             >
               <div className="flex shrink-0 items-center justify-between border-b border-line bg-surface px-6 py-4">
                 <div className="flex items-center gap-2.5">
-                  <span className="flex size-8 items-center justify-center rounded-xl bg-accent-soft text-accent">
-                    <Briefcase size={18} weight="bold" />
-                  </span>
                   <h3 className="text-[18px] font-semibold text-fg">
                     {isNewProject ? "เพิ่มผลงานใหม่" : `แก้ไขผลงาน: ${editingProject.title}`}
                   </h3>
@@ -2902,7 +2481,7 @@ export default function AdminApp() {
                 <button
                   type="button"
                   onClick={() => setEditingProject(null)}
-                  className="flex size-8 cursor-pointer items-center justify-center rounded-full text-fg-dim hover:bg-mist hover:text-fg"
+                  className="adm-icon"
                 >
                   <X size={18} />
                 </button>
@@ -2917,60 +2496,60 @@ export default function AdminApp() {
                   {/* Form Inputs (7 Cols) */}
                 <form onSubmit={handleSaveProject} className="space-y-4 lg:col-span-7">
                   <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-                    <div className="sm:col-span-2">
-                      <label className="block text-[12px] font-medium text-fg-body">ชื่อโปรเจกต์ (Title) *</label>
+                    <label className="adm-field sm:col-span-2">
+                      <span className="adm-label">ชื่อโปรเจกต์ *</span>
                       <input
                         type="text"
                         required
                         value={editingProject.title}
                         onChange={(e) => setEditingProject({ ...editingProject, title: e.target.value })}
                         placeholder="เช่น Zexta Studio"
-                        className="mt-1 w-full rounded-xl border border-line bg-mist/60 px-3.5 py-2 text-[13px] text-fg outline-none focus:border-accent focus:bg-surface"
+                        className="adm-input"
                       />
-                    </div>
-                    <div>
-                      <label className="block text-[12px] font-medium text-fg-body">Monogram (ตัวย่อ)</label>
+                    </label>
+                    <label className="adm-field">
+                      <span className="adm-label">Monogram (ตัวย่อ)</span>
                       <input
                         type="text"
                         value={editingProject.monogram || ""}
                         onChange={(e) => setEditingProject({ ...editingProject, monogram: e.target.value })}
                         placeholder="Zx"
-                        className="mt-1 w-full rounded-xl border border-line bg-mist/60 px-3.5 py-2 text-[13px] text-fg outline-none focus:border-accent focus:bg-surface"
+                        className="adm-input"
                       />
-                    </div>
+                    </label>
                   </div>
 
                   <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-                    <div className="sm:col-span-2">
-                      <label className="block text-[12px] font-medium text-fg-body">ลิงก์เว็บไซต์ (URL) — สำหรับงานภาพไม่ใส่ก็ได้</label>
+                    <label className="adm-field sm:col-span-2">
+                      <span className="adm-label">ลิงก์เว็บไซต์ (URL) — สำหรับงานภาพไม่ใส่ก็ได้</span>
                       <input
                         type="text"
                         value={editingProject.href || ""}
                         onChange={(e) => setEditingProject({ ...editingProject, href: e.target.value })}
                         placeholder="https://... (หากไม่ใส่ คลิกที่การ์ดจะเปิดดูรูปภาพผลงาน)"
-                        className="mt-1 w-full rounded-xl border border-line bg-mist/60 px-3.5 py-2 text-[13px] text-fg outline-none focus:border-accent focus:bg-surface"
+                        className="adm-input"
                       />
-                    </div>
-                    <div>
-                      <label className="block text-[12px] font-medium text-fg-body">ปี (Year)</label>
+                    </label>
+                    <label className="adm-field">
+                      <span className="adm-label">ปี</span>
                       <input
                         type="text"
                         value={editingProject.year || "2026"}
                         onChange={(e) => setEditingProject({ ...editingProject, year: e.target.value })}
-                        className="mt-1 w-full rounded-xl border border-line bg-mist/60 px-3.5 py-2 text-[13px] text-fg outline-none focus:border-accent focus:bg-surface"
+                        className="adm-input"
                       />
-                    </div>
+                    </label>
                   </div>
 
                   {/* Cover URL with upload button and quick chips */}
                   <div>
                     <div className="flex items-center justify-between">
-                      <label className="block text-[12px] font-medium text-fg-body">รูปภาพหน้าปก (Cover Image)</label>
+                      <label className="adm-label">รูปภาพหน้าปก</label>
                       {editingProject.cover_url && (
                         <button
                           type="button"
                           onClick={() => setEditingProject({ ...editingProject, cover_url: "" })}
-                          className="cursor-pointer text-[11px] text-red-500 hover:underline"
+                          className="cursor-pointer text-[13px] text-danger hover:underline"
                         >
                           ลบรูปหน้าปก
                         </button>
@@ -2980,7 +2559,7 @@ export default function AdminApp() {
                     <div className="mt-1.5 flex flex-col sm:flex-row gap-2">
                       <label className="flex flex-1 cursor-pointer items-center justify-center gap-2 rounded-xl border border-dashed border-line bg-mist/40 p-2.5 text-center transition-colors hover:border-accent hover:bg-mist/70">
                         <UploadSimple size={16} className="text-accent" />
-                        <span className="text-[12px] font-medium text-fg">
+                        <span className="text-[13px] font-medium text-fg">
                           {uploadingCover ? "กำลังอัปโหลด..." : "อัปโหลดรูปภาพจากเครื่อง"}
                         </span>
                         <input
@@ -3012,18 +2591,18 @@ export default function AdminApp() {
                         value={editingProject.cover_url || ""}
                         onChange={(e) => setEditingProject({ ...editingProject, cover_url: e.target.value })}
                         placeholder="หรือใส่ลิงก์ /works/zexta.avif"
-                        className="flex-1 rounded-xl border border-line bg-mist/60 px-3.5 py-2 text-[12px] text-fg outline-none focus:border-accent focus:bg-surface"
+                        className="adm-input flex-1"
                       />
                     </div>
 
                     <div className="mt-1.5 flex flex-wrap items-center gap-1">
-                      <span className="text-[11px] text-fg-dim">รูปภาพที่มีในระบบ:</span>
+                      <span className="text-[13px] text-fg-dim">รูปภาพที่มีในระบบ:</span>
                       {AVAILABLE_COVERS.map((cov) => (
                         <button
                           key={cov.url}
                           type="button"
                           onClick={() => setEditingProject({ ...editingProject, cover_url: cov.url })}
-                          className={`cursor-pointer rounded-md px-2 py-0.5 text-[10px] font-medium transition-colors ${
+                          className={`cursor-pointer rounded-md px-2 py-0.5 text-[13px] font-medium transition-colors ${
                             editingProject.cover_url === cov.url
                               ? "bg-accent text-white"
                               : "bg-mist text-fg-muted hover:bg-mist-strong"
@@ -3037,7 +2616,7 @@ export default function AdminApp() {
 
                   {/* Categories Pills */}
                   <div>
-                    <label className="block text-[12px] font-medium text-fg-body">หมวดหมู่ Categories</label>
+                    <label className="adm-label">หมวดหมู่ Categories</label>
                     <div className="mt-1.5 flex flex-wrap gap-2">
                       {[
                         { id: "website", label: "Website", icon: Globe },
@@ -3057,7 +2636,7 @@ export default function AdminApp() {
                               else set.add(cat.id);
                               setEditingProject({ ...editingProject, categories: Array.from(set) });
                             }}
-                            className={`flex cursor-pointer items-center gap-1.5 rounded-xl border px-3 py-1.5 text-[12px] font-medium transition-all ${
+                            className={`flex cursor-pointer items-center gap-1.5 rounded-xl border px-3 py-1.5 text-[13px] font-medium transition-all ${
                               isSelected
                                 ? "border-accent bg-accent-soft text-accent"
                                 : "border-line bg-mist/40 text-fg-muted hover:text-fg"
@@ -3072,7 +2651,7 @@ export default function AdminApp() {
 
                     {/* Quick Design Template Button */}
                     {(editingProject.categories || []).includes("design") && (
-                      <div className="mt-2.5 flex flex-wrap items-center gap-1.5 rounded-xl border border-line bg-surface p-2.5 text-[11px]">
+                      <div className="mt-2.5 flex flex-wrap items-center gap-1.5 rounded-xl border border-line bg-surface p-2.5 text-[13px]">
                         <span className="font-semibold text-accent flex items-center gap-1">
                           <Palette size={13} weight="bold" />
                           <span>แม่แบบสำหรับงานออกแบบ:</span>
@@ -3108,56 +2687,56 @@ export default function AdminApp() {
 
                   {/* Roles */}
                   <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                    <div>
-                      <label className="block text-[12px] font-medium text-fg-body">บทบาท (Role EN)</label>
+                    <label className="adm-field">
+                      <span className="adm-label">บทบาท (EN)</span>
                       <input
                         type="text"
                         value={editingProject.role_en || ""}
                         onChange={(e) => setEditingProject({ ...editingProject, role_en: e.target.value })}
                         placeholder="Studio · Full-stack"
-                        className="mt-1 w-full rounded-xl border border-line bg-mist/60 px-3.5 py-2 text-[13px] text-fg outline-none focus:border-accent"
+                        className="adm-input"
                       />
-                    </div>
-                    <div>
-                      <label className="block text-[12px] font-medium text-fg-body">บทบาท (Role TH)</label>
+                    </label>
+                    <label className="adm-field">
+                      <span className="adm-label">บทบาท (TH)</span>
                       <input
                         type="text"
                         value={editingProject.role_th || ""}
                         onChange={(e) => setEditingProject({ ...editingProject, role_th: e.target.value })}
                         placeholder="สตูดิโอ · Full-stack"
-                        className="mt-1 w-full rounded-xl border border-line bg-mist/60 px-3.5 py-2 text-[13px] text-fg outline-none focus:border-accent"
+                        className="adm-input"
                       />
-                    </div>
+                    </label>
                   </div>
 
                   {/* Descriptions */}
-                  <div>
-                    <label className="block text-[12px] font-medium text-fg-body">คำอธิบายภาษาอังกฤษ (Desc EN)</label>
+                  <label className="adm-field">
+                    <span className="adm-label">คำอธิบายภาษาอังกฤษ (Desc EN)</span>
                     <textarea
                       rows={2}
                       value={editingProject.desc_en || ""}
                       onChange={(e) => setEditingProject({ ...editingProject, desc_en: e.target.value })}
-                      className="mt-1 w-full rounded-xl border border-line bg-mist/60 px-3.5 py-2 text-[13px] text-fg outline-none focus:border-accent"
+                      className="adm-input"
                     />
-                  </div>
-                  <div>
-                    <label className="block text-[12px] font-medium text-fg-body">คำอธิบายภาษาไทย (Desc TH)</label>
+                  </label>
+                  <label className="adm-field">
+                    <span className="adm-label">คำอธิบายภาษาไทย (Desc TH)</span>
                     <textarea
                       rows={2}
                       value={editingProject.desc_th || ""}
                       onChange={(e) => setEditingProject({ ...editingProject, desc_th: e.target.value })}
-                      className="mt-1 w-full rounded-xl border border-line bg-mist/60 px-3.5 py-2 text-[13px] text-fg outline-none focus:border-accent"
+                      className="adm-input"
                     />
-                  </div>
+                  </label>
 
                   {/* Tag Chips Editor */}
                   <div>
-                    <label className="block text-[12px] font-medium text-fg-body">แท็ก (Tags)</label>
+                    <label className="adm-label">แท็ก</label>
                     <div className="mt-1.5 flex flex-wrap items-center gap-1.5 rounded-xl border border-line bg-mist/40 p-2">
                       {(editingProject.tags || []).map((t: string, i: number) => (
                         <span
                           key={i}
-                          className="flex items-center gap-1 rounded-lg bg-surface px-2.5 py-1 text-[11px] font-medium text-fg shadow-xs"
+                          className="flex items-center gap-1 rounded-lg bg-surface px-2.5 py-1 text-[13px] font-medium text-fg shadow-xs"
                         >
                           #{t}
                           <button
@@ -3166,7 +2745,7 @@ export default function AdminApp() {
                               const next = (editingProject.tags || []).filter((_: any, idx: number) => idx !== i);
                               setEditingProject({ ...editingProject, tags: next });
                             }}
-                            className="cursor-pointer text-fg-dim hover:text-red-500"
+                            className="cursor-pointer text-fg-dim hover:text-danger"
                           >
                             <X size={12} />
                           </button>
@@ -3186,12 +2765,12 @@ export default function AdminApp() {
                           }
                         }}
                         placeholder="+ พิมพ์แท็กแล้วกด Enter"
-                        className="flex-1 min-w-[120px] bg-transparent px-2 py-0.5 text-[12px] text-fg outline-none"
+                        className="flex-1 min-w-[120px] bg-transparent px-2 py-0.5 text-[13px] text-fg outline-none"
                       />
                     </div>
 
                     {/* Quick Tag Suggestions */}
-                    <div className="mt-1.5 flex flex-wrap items-center gap-1 text-[11px] text-fg-dim">
+                    <div className="mt-1.5 flex flex-wrap items-center gap-1 text-[13px] text-fg-dim">
                       <span>แท็กแนะนำ:</span>
                       {["Artwork", "Graphic", "Banner", "Poster", "Logo", "Illustration", "UI/UX", "Photoshop", "Website", "Discord Bot"].map((tg) => (
                         <button
@@ -3212,8 +2791,8 @@ export default function AdminApp() {
                   {/* Featured Toggle */}
                   <div className="flex items-center justify-between rounded-xl border border-line bg-mist/40 p-3">
                     <div>
-                      <p className="text-[13px] font-medium text-fg">แสดงเป็นผลงานเด่น (Featured)</p>
-                      <p className="text-[11px] text-fg-muted">ผลงานเด่นจะแสดงขนาดใหญ่ที่ตำแหน่งแรกของหน้าแรก</p>
+                      <p className="text-[13px] font-medium text-fg">แสดงเป็นผลงานเด่น</p>
+                      <p className="text-[15px] text-fg-muted">ผลงานเด่นจะแสดงขนาดใหญ่ที่ตำแหน่งแรกของหน้าแรก</p>
                     </div>
                     <button
                       type="button"
@@ -3250,9 +2829,9 @@ export default function AdminApp() {
                 {/* Right: Real-time Live Preview (5 Cols) */}
                 <div className="lg:col-span-5">
                   <div className="sticky top-4 space-y-3">
-                    <div className="flex items-center gap-1.5 text-[12px] font-semibold text-fg-dim uppercase tracking-wider">
+                    <div className="flex items-center gap-1.5 text-[13px] font-semibold text-fg-dim uppercase tracking-wider">
                       <Eye size={14} />
-                      <span>ตัวอย่างแสดงผลจริง (Live Preview)</span>
+                      <span>ตัวอย่างแสดงผลจริง</span>
                     </div>
 
                     <div className="overflow-hidden rounded-3xl border border-line bg-mist p-4 shadow-md ring-1 ring-black/[0.04]">
@@ -3270,33 +2849,33 @@ export default function AdminApp() {
                         )}
 
                         {editingProject.featured && (
-                          <span className="absolute left-3 top-3 inline-flex items-center gap-1 rounded-full bg-surface/90 px-2.5 py-1 text-[11px] font-semibold text-accent backdrop-blur-md">
+                          <span className="absolute left-3 top-3 inline-flex items-center gap-1 rounded-full bg-surface/90 px-2.5 py-1 text-[13px] font-semibold text-accent backdrop-blur-md">
                             <Star size={12} weight="fill" />
                             Featured
                           </span>
                         )}
 
-                        <span className="absolute right-3 top-3 rounded-full bg-surface/90 px-2.5 py-1 text-[11px] font-bold text-fg-muted backdrop-blur-md">
+                        <span className="absolute right-3 top-3 rounded-full bg-surface/90 px-2.5 py-1 text-[13px] font-bold text-fg-muted backdrop-blur-md">
                           {editingProject.monogram || editingProject.title?.slice(0, 2) || "P."}
                         </span>
                       </div>
 
                       <div className="mt-4">
-                        <div className="flex items-center justify-between text-[12px] text-fg-dim">
+                        <div className="flex items-center justify-between text-[13px] text-fg-dim">
                           <span>{editingProject.role_th || editingProject.role_en || "บทบาท"}</span>
                           <span className="tabular-nums">{editingProject.year || "2026"}</span>
                         </div>
                         <h4 className="mt-1 text-[18px] font-bold text-fg">
                           {editingProject.title || "ชื่อโปรเจกต์"}
                         </h4>
-                        <p className="mt-1 line-clamp-2 text-[13px] leading-relaxed text-fg-muted">
+                        <p className="mt-1 line-clamp-2 text-[15px] leading-relaxed text-fg-muted">
                           {editingProject.desc_th || editingProject.desc_en || "คำอธิบายโปรเจกต์จะแสดงผลตรงนี้"}
                         </p>
                         <div className="mt-3 flex flex-wrap gap-1">
                           {(editingProject.tags || ["Tag"]).map((t: string) => (
                             <span
                               key={t}
-                              className="rounded-md bg-surface px-2 py-0.5 text-[11px] font-medium text-fg-dim"
+                              className="rounded-md bg-surface px-2 py-0.5 text-[13px] font-medium text-fg-dim"
                             >
                               #{t}
                             </span>
@@ -3321,6 +2900,8 @@ export default function AdminApp() {
           className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm"
         >
           <motion.div
+            role="alertdialog"
+            aria-modal="true"
             data-lenis-prevent
             onWheel={(e) => e.stopPropagation()}
             initial={{ opacity: 0, scale: 0.95 }}
@@ -3328,11 +2909,11 @@ export default function AdminApp() {
             exit={{ opacity: 0, scale: 0.95 }}
             className="w-full max-w-sm rounded-3xl border border-line bg-surface p-6 shadow-2xl"
           >
-              <div className="flex size-12 items-center justify-center rounded-2xl bg-red-500/10 text-red-500">
+              <div className="flex size-12 items-center justify-center rounded-2xl bg-danger/10 text-danger">
                 <Trash size={24} weight="bold" />
               </div>
               <h3 className="mt-4 text-[17px] font-semibold text-fg">ยืนยันการลบผลงาน?</h3>
-              <p className="mt-1.5 text-[13px] leading-relaxed text-fg-muted">
+              <p className="mt-1.5 text-[15px] leading-relaxed text-fg-muted">
                 คุณแน่ใจหรือไม่ว่าต้องการลบผลงาน <strong>"{deleteConfirmTarget.title}"</strong> ออกจากฐานข้อมูล? การกระทำนี้ไม่สามารถย้อนกลับได้
               </p>
               <div className="mt-6 flex flex-col-reverse sm:flex-row sm:justify-end gap-2">
@@ -3346,7 +2927,7 @@ export default function AdminApp() {
                 <button
                   type="button"
                   onClick={handleConfirmDelete}
-                  className="w-full sm:w-auto cursor-pointer rounded-xl bg-red-500 px-4 py-2 text-[13px] font-medium text-white shadow-md shadow-red-500/20 transition-all hover:bg-red-600 text-center"
+                  className="w-full sm:w-auto cursor-pointer rounded-xl bg-danger px-4 py-2 text-[13px] font-medium text-bg shadow-md shadow-danger/20 transition-all hover:bg-danger text-center"
                 >
                   ลบผลงาน
                 </button>

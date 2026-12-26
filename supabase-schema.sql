@@ -3,31 +3,10 @@
 -- Run this in your Supabase Project: SQL Editor -> New query -> Paste & Run
 -- ==============================================================================
 
--- 1. Table: Admin Users (ผู้ดูแลระบบ)
-create table if not exists public.portfolio_admins (
-  id uuid primary key default gen_random_uuid(),
-  username text unique not null,
-  password_hash text not null,
-  salt text not null,
-  session_token text,
-  created_at timestamptz default timezone('utc'::text, now()) not null,
-  updated_at timestamptz default timezone('utc'::text, now()) not null
-);
+-- Admin sign-in uses Supabase Auth. After this file, run supabase/1-lock.sql and
+-- supabase/2-admin-access.sql. This file only creates tables; those two decide who can read and write.
 
-alter table public.portfolio_admins enable row level security;
-
--- Policies for portfolio_admins
-drop policy if exists "Allow select portfolio_admins" on public.portfolio_admins;
-create policy "Allow select portfolio_admins" on public.portfolio_admins for select using (true);
-
-drop policy if exists "Allow insert portfolio_admins" on public.portfolio_admins;
-create policy "Allow insert portfolio_admins" on public.portfolio_admins for insert with check (true);
-
-drop policy if exists "Allow update portfolio_admins" on public.portfolio_admins;
-create policy "Allow update portfolio_admins" on public.portfolio_admins for update using (true);
-
-
--- 2. Table: Projects / Works (ผลงาน)
+-- 1. Table: Projects / Works (ผลงาน)
 create table if not exists public.portfolio_projects (
   id uuid primary key default gen_random_uuid(),
   title text not null,
@@ -49,21 +28,10 @@ create table if not exists public.portfolio_projects (
 
 alter table public.portfolio_projects enable row level security;
 
--- Policies for portfolio_projects
-drop policy if exists "Allow public read portfolio_projects" on public.portfolio_projects;
-create policy "Allow public read portfolio_projects" on public.portfolio_projects for select using (true);
-
-drop policy if exists "Allow insert portfolio_projects" on public.portfolio_projects;
-create policy "Allow insert portfolio_projects" on public.portfolio_projects for insert with check (true);
-
-drop policy if exists "Allow update portfolio_projects" on public.portfolio_projects;
-create policy "Allow update portfolio_projects" on public.portfolio_projects for update using (true);
-
-drop policy if exists "Allow delete portfolio_projects" on public.portfolio_projects;
-create policy "Allow delete portfolio_projects" on public.portfolio_projects for delete using (true);
+-- Rules (public read, owner write) live in supabase/1-lock.sql and 2-admin-access.sql
 
 
--- 3. Table: Profile & Personal Info (ข้อมูลส่วนตัวและโปรไฟล์)
+-- 2. Table: Profile & Personal Info (ข้อมูลส่วนตัวและโปรไฟล์)
 create table if not exists public.portfolio_profile (
   id text primary key default 'main',
   data jsonb not null,
@@ -72,27 +40,18 @@ create table if not exists public.portfolio_profile (
 
 alter table public.portfolio_profile enable row level security;
 
--- Policies for portfolio_profile
-drop policy if exists "Allow public read portfolio_profile" on public.portfolio_profile;
-create policy "Allow public read portfolio_profile" on public.portfolio_profile for select using (true);
-
-drop policy if exists "Allow insert portfolio_profile" on public.portfolio_profile;
-create policy "Allow insert portfolio_profile" on public.portfolio_profile for insert with check (true);
-
-drop policy if exists "Allow update portfolio_profile" on public.portfolio_profile;
-create policy "Allow update portfolio_profile" on public.portfolio_profile for update using (true);
+-- Rules (public read, owner write) live in supabase/1-lock.sql and 2-admin-access.sql
 
 
 -- ==============================================================================
 -- Initial Seed Data (ข้อมูลเริ่มต้น)
 -- ==============================================================================
 
--- Clear old initial records if needed and insert fresh seeds
-delete from public.portfolio_projects;
-
+-- Only fills empty tables: running this file again never touches existing data.
 insert into public.portfolio_projects (
   title, desc_en, desc_th, href, tags, categories, year, role_en, role_th, monogram, cover_url, featured, sort_order
-) values
+)
+select * from (values
 (
   'Zexta Studio',
   'Discord Bot and website studio · designed for real use, scalable and maintainable',
@@ -182,7 +141,9 @@ insert into public.portfolio_projects (
   '/works/studio-lol.jpg',
   false,
   5
-);
+)
+) as seed
+where not exists (select 1 from public.portfolio_projects);
 
 -- Seed Profile Data
 insert into public.portfolio_profile (id, data, updated_at)
@@ -230,6 +191,4 @@ values (
   }'::jsonb,
   now()
 )
-on conflict (id) do update set
-  data = excluded.data,
-  updated_at = now();
+on conflict (id) do nothing;

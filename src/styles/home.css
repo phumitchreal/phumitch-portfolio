@@ -1,0 +1,170 @@
+/* home.css — the homepage scenes. Unlayered, like motion.css.
+   Default = static and fully readable. The scroll film only switches on with
+   `html.js` + `prefers-reduced-motion: no-preference`; lib/scrollScene.ts then
+   writes the --variables used below. */
+
+/* ---- 1. Hero ---- */
+.film { position: relative; background: var(--bg); }
+.film__stage { position: relative; overflow: clip; }
+.film__hero { --char-h: 122svh; --char-top: 13svh; position: relative; height: 100svh; min-height: 540px; overflow: clip; }
+.film__glow { position: absolute; inset: 0; background: radial-gradient(46svh 62svh at 50% 46%, var(--stage-glow), transparent); }
+
+.film__title-drift { position: absolute; inset: 0; }
+.film__title {
+  position: absolute; inset: 0; display: grid; grid-template-columns: 1fr 1fr; column-gap: 37svh; align-items: center;
+  padding-bottom: 20svh; font-weight: 800; line-height: 1.5; color: var(--text); white-space: nowrap; user-select: none;
+}
+.film__title :lang(en), html[lang="en"] .film__title { font-size: min(20vw, 46svh); letter-spacing: -0.05em; }
+html[lang="th"] .film__title { font-size: min(27vw, 52svh); }
+.film__half { display: block; }
+.film__half--l { text-align: right; transform: translateX(calc(var(--zoom, 0) * -62vw)) scale(calc(1 + var(--zoom, 0) * 1.6)); }
+.film__half--r { text-align: left; transform: translateX(calc(var(--zoom, 0) * 62vw)) scale(calc(1 + var(--zoom, 0) * 1.6)); }
+.film__rise { display: block; }
+
+.film__actor {
+  position: absolute; left: 50%; top: var(--char-top); height: var(--char-h); aspect-ratio: 460.8 / 1512;
+  margin-left: calc(var(--char-h) * -0.1646); /* 54% of the width: the shirt, not the image, is centred */
+  transform-origin: 54% 33%;
+  transform: translateY(calc(var(--lift, 0) * 1px)) scale(var(--scale, 1));
+}
+.film__actor-drift, .film__actor-in { position: relative; width: 100%; height: 100%; }
+.film__char { display: block; max-width: none; width: 100%; height: 100%; }
+/* Top 76% of the same SVG, drawn once at high resolution for the zoom (HeroMotion.tsx). */
+.film__close-up { position: absolute; inset: 0 0 auto; width: 100%; height: 76%; visibility: hidden; }
+
+.film__copy {
+  position: absolute; inset: auto 0 0; padding-bottom: clamp(1.5rem, 5svh, 3rem);
+  display: flex; align-items: flex-end; justify-content: space-between; gap: 2rem; opacity: var(--copy, 1);
+}
+.film .film__copy { max-width: 1240px; }
+.film__intro { max-width: 330px; }
+.film__greet { justify-items: start; cursor: pointer; font-size: 1.0625rem; line-height: 1.6; color: var(--text-muted); }
+.film__name { font-size: 1.625rem; font-weight: 700; line-height: 1.35; color: var(--text); }
+.film__tag { margin-top: 0.5rem; font-size: 0.9375rem; color: var(--text-body); text-wrap: pretty; }
+.film__actions { display: flex; flex-wrap: wrap; gap: 0.5rem; justify-content: flex-end; }
+
+.film__side { display: flex; flex-direction: column; align-items: flex-end; gap: 1.5rem; max-width: 390px; }
+.crew { display: grid; gap: 1rem; justify-items: end; text-align: right; }
+.crew__label { white-space: nowrap; font-size: 0.8125rem; line-height: 1.5; color: var(--text-muted); }
+.crew__list { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 0 1.125rem; }
+.crew__item { display: inline-flex; align-items: center; gap: 0.5rem; min-height: 2.5rem; font-size: 0.9375rem; font-weight: 700; color: var(--text); white-space: nowrap; transition: color var(--dur-fast) var(--ease); }
+.crew__item img { width: 1.5rem; height: 1.5rem; object-fit: contain; }
+.crew__item--studio { font-size: 1.375rem; font-weight: 800; }
+.crew__mark { width: 1.75rem; height: 1.75rem; }
+.crew__mono { font-size: 0.8125rem; color: var(--text-muted); }
+a.crew__item:hover { color: var(--accent); }
+html[data-theme="dark"] .crew__on-light, html:not([data-theme="dark"]) .crew__on-dark { display: none; }
+
+@media (max-width: 899px) {
+  .film__side { align-items: center; gap: 0.75rem; }
+  .film__side .film__actions { order: -1; }
+  /* One line: the studio, then partner logos without their names. */
+  .crew { display: flex; align-items: center; gap: clamp(0.625rem, 3.5vw, 1.25rem); }
+  .crew__group { display: flex; align-items: center; gap: 0.625rem; }
+  .crew__group--partners { padding-left: clamp(0.625rem, 3.5vw, 1.25rem); border-left: 1px solid var(--line-strong); }
+  .crew__group--partners .crew__label, .crew__list .crew__item > span:not(.crew__mono) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .crew__list { flex-wrap: nowrap; gap: 0.25rem; }
+  .crew__list .crew__item { position: relative; min-width: 2.25rem; justify-content: center; }
+  .crew__item--studio { font-size: 1.0625rem; }
+  .crew__mark { width: 1.375rem; height: 1.375rem; }
+  .film__hero { --char-h: 98svh; --char-top: 33svh; }
+  .film__title { inset: 4.75rem 0 auto; height: 28svh; padding: 0; display: flex; justify-content: center; gap: 0; }
+  html[lang="th"] .film__title { font-size: min(44vw, 22svh); }
+  html[lang="en"] .film__title { font-size: min(29vw, 20svh); }
+  .film__copy {
+    flex-direction: column; align-items: center; gap: 1.25rem; text-align: center; width: 100%; padding-inline: 1.25rem; padding-top: 5rem;
+    background: linear-gradient(transparent, var(--bg) 38%);
+  }
+  .film__greet { justify-items: center; width: 100%; }
+  .film__actions { justify-content: center; }
+}
+
+/* ---- 2–3. Ink + statement ---- */
+.film__ink { display: none; }
+.film__say { display: grid; place-items: center; padding: 7rem 1.5rem; background: var(--stage); }
+.film__statement {
+  max-width: 1000px; font-size: clamp(1.875rem, 5.4vw, 4.25rem); font-weight: 700; line-height: 1.3; letter-spacing: -0.025em;
+  color: #f5f5f7; text-wrap: balance;
+}
+.film__word { white-space: nowrap; }
+.film__statement:lang(th), html[lang="th"] .film__statement { letter-spacing: 0; line-height: 1.5; }
+
+@media (prefers-reduced-motion: no-preference) {
+  html.js .film { height: 430vh; }
+  html.js .film__stage { position: sticky; top: 0; height: 100vh; height: 100lvh; }
+  html.js :is(.film__actor, .film__half) { will-change: transform; }
+  /* Practically invisible, not hidden: this uploads the canvas to the GPU before the zoom needs it. */
+  html.js .film__close-up { visibility: visible; opacity: 0.002; will-change: transform; }
+  html.js .film[data-close] .film__close-up { opacity: 1; }
+  html.js .film[data-close] .film__char { visibility: hidden; }
+  html.js .film[data-black] .film__hero { visibility: hidden; }
+  html.js .film[data-black] :is(.film__close-up, .film__char) { visibility: hidden; }
+  html.js .film__ink { display: block; position: absolute; inset: 0; background: var(--stage); opacity: var(--ink, 0); pointer-events: none; }
+  html.js .film__say {
+    position: absolute; inset: 0; padding-block: 5rem; background: none; pointer-events: none;
+    opacity: var(--say-in, 0); transform: scale(calc(0.94 + var(--say-in, 0) * 0.06));
+  }
+  html.js .film__word { opacity: clamp(0.18, calc((var(--say, 0) * (var(--n) + 5) - var(--i)) / 5), 1); }
+  html.js .film[data-inside] .film__copy { visibility: hidden; }
+
+  /* Entrance waits for the boot screen. */
+  .film__rise { animation: film-rise 1.3s var(--ease) 0.1s backwards; }
+  .film__actor-in { animation: film-step 1.5s var(--ease) 0.2s backwards; }
+  .film__intro, .film__side { animation: riseIn 1s var(--ease) 0.55s backwards; }
+  html[data-boot] :is(.film__rise, .film__actor-in, .film__intro, .film__side) { animation-play-state: paused; }
+  @keyframes film-rise { from { opacity: 0; transform: translateY(18%) scale(0.92); } }
+  @keyframes film-step { from { opacity: 0; transform: translateY(9%); } }
+}
+@media (prefers-reduced-motion: no-preference) and (max-width: 899px) { html.js .film { height: 360vh; } }
+
+/* ---- 4. Work deck ---- */
+.reel__title, .bento__title { font-size: clamp(2.25rem, 6vw, 4.5rem); font-weight: 800; line-height: 1.25; letter-spacing: -0.03em; color: var(--text); text-wrap: balance; }
+html[lang="th"] :is(.reel__title, .bento__title) { letter-spacing: 0; line-height: 1.4; }
+.reel__lede { margin-top: 0.75rem; max-width: 520px; font-size: 1.0625rem; color: var(--text-muted); }
+.deck { width: min(100% - 2rem, 1240px); margin: 3.5rem auto 0; display: grid; gap: 1.5rem; }
+.deck__card {
+  position: relative; display: flex; flex-direction: column; align-items: center; overflow: hidden; height: 100%;
+  border-radius: clamp(24px, 3vw, 40px); background: var(--surface); text-align: center;
+}
+.deck__copy { flex: none; display: flex; flex-direction: column; align-items: center; padding: clamp(1.75rem, 5svh, 3.25rem) 1.5rem clamp(1.25rem, 3.5svh, 2.25rem); }
+.deck__name { font-size: clamp(2rem, 5vw, 3.75rem); font-weight: 800; line-height: 1.2; letter-spacing: -0.03em; color: var(--text); }
+.deck__card:hover .deck__link { text-decoration: underline; text-underline-offset: 3px; }
+.deck__shot { flex: 1; min-height: 0; width: min(100% - 2.5rem, 940px); aspect-ratio: 16 / 10; border-radius: 16px 16px 0 0; overflow: hidden; background: var(--mist-strong); }
+.deck__shot img { width: 100%; height: 100%; object-fit: cover; object-position: top; }
+.reel__more { margin-top: 3.5rem; display: flex; justify-content: center; }
+
+@media (prefers-reduced-motion: no-preference) and (min-height: 561px) {
+  html.js .deck__item { position: sticky; top: 5.25rem; height: calc(100svh - 6.75rem); min-height: 440px; max-height: 860px; }
+  html.js .deck__card { transform: scale(calc(1 - var(--cover, 0) * 0.09)); transform-origin: 50% 0; }
+  html.js .deck__card::after { content: ""; position: absolute; inset: 0; background: var(--stage); opacity: calc(var(--cover, 0) * 0.7); pointer-events: none; }
+  html.js .deck__shot { transform: translateY(calc((1 - var(--enter, 1)) * 90px)) scale(calc(0.86 + var(--enter, 1) * 0.14)); transform-origin: 50% 0; }
+}
+
+/* ---- 5. Bento ---- */
+.bento-section { padding-block: clamp(4rem, 9vw, 7rem) clamp(4rem, 7vw, 6rem); }
+.bento-section .container-apple { max-width: 1160px; }
+.bento { margin-top: 2.5rem; display: grid; grid-template-columns: repeat(4, 1fr); gap: 1rem; }
+.tile__label { font-size: 0.9375rem; font-weight: 700; color: var(--text-muted); }
+.tile__big { margin-top: auto; padding-top: 1.5rem; font-weight: 800; line-height: 1.3; color: var(--text); font-size: 1.375rem; overflow-wrap: anywhere; }
+.tile--wide { grid-column: span 2; }
+.tile--wide .tile__big { font-size: clamp(1.625rem, 3vw, 2.375rem); }
+.tile--photo { grid-column: span 2; grid-row: span 2; padding: 0; overflow: hidden; }
+.tile--photo img { flex: 1; min-height: 0; height: 0; width: 100%; object-fit: cover; object-position: center 30%; }
+.tile__caption { padding: 1.25rem 1.75rem 1.5rem; }
+.facts { display: grid; grid-template-columns: 1fr 1fr; gap: 1.25rem 1.5rem; margin-block: auto; }
+.facts dt { font-size: 0.8125rem; color: var(--text-dim); }
+.facts dd { font-size: 1.0625rem; font-weight: 700; color: var(--text); line-height: 1.5; }
+.socials { margin-top: auto; padding-top: 1.25rem; display: grid; grid-template-columns: 1fr 1fr; gap: 0 1.5rem; }
+.socials a { display: flex; align-items: center; justify-content: space-between; padding-block: 0.625rem; border-top: 1px solid var(--line); font-size: 1rem; font-weight: 700; color: var(--text); transition: color var(--dur-fast) var(--ease); }
+.socials a:hover { color: var(--accent); }
+.bento__more { margin-top: 2rem; display: flex; justify-content: center; }
+@media (max-width: 899px) {
+  .bento { grid-template-columns: 1fr 1fr; gap: 0.75rem; }
+  .tile { border-radius: 24px; padding: 1.25rem; }
+  .tile--photo { padding: 0; }
+  .tile--photo img { height: auto; aspect-ratio: 4 / 5; flex: none; }
+  .tile__big { font-size: 1.125rem; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  html.js .tile { transform: translateY(calc((1 - var(--settle, 1)) * var(--drop) * 1px)) scale(calc(0.9 + var(--settle, 1) * 0.1)); }
+}

@@ -2,31 +2,47 @@
    Light is the default theme; [data-theme="dark"] overrides the same token set.
    Everything else (@theme map, components, pages) reads ONLY these tokens. */
 
-:root {
+/* also on any element, so a light sample can sit inside the dark theme */
+:root,
+[data-theme="light"] {
   /* surfaces */
-  --bg: #fafafa;
+  --bg: #f5f5f7;
   --surface: #ffffff;
-  --surface-hover: #f1f1f3;
-  --surface-muted: #f1f1f3;
-  --mist: #f1f1f3;
-  --mist-strong: #e6e6ea;
+  --surface-hover: #ededf0;
+  --surface-muted: #ededf0;
+  --mist: #ebebef;
+  --mist-strong: #e0e0e5;
 
   /* hairlines */
   --line: rgba(0, 0, 0, 0.08);
   --line-strong: rgba(0, 0, 0, 0.16);
 
   /* text scale */
-  --text: #0d0e12;
-  --text-body: #3a3c44;
-  --text-muted: #5f626c;
-  --text-dim: #6b6e78;
+  --text: #1d1d1f;
+  --text-body: #424245;
+  --text-muted: #636367;
+  --text-dim: #69696e;
 
   /* accent — Apple blue */
-  --accent: #2740e8;
-  --accent-hover: #1c32c9;
-  --accent-soft: rgba(39, 64, 232, 0.08);
+  --accent: #0066cc;
+  --accent-hover: #0071e3;
+  --accent-soft: rgba(0, 113, 227, 0.1);
   --selection-bg: rgba(0, 113, 227, 0.18);
   --selection-color: #0a2540;
+
+  /* states */
+  --danger: #d70015;
+  --success: #1a7f37;
+  --warning: #b25000;
+
+  /* filled buttons — same blue in both themes, white text stays readable */
+  --accent-fill: #0071e3;
+  --accent-fill-hover: #0068d1;
+
+  /* the black stage the home film cuts to, and the light behind the character */
+  --stage: #000000;
+  --stage-glow: transparent;
+  --avatar-bg: #c7c7cc;
 
   /* elevation */
   --shadow-card: 0 1px 3px rgba(0, 0, 0, 0.04), 0 4px 16px -8px rgba(0, 0, 0, 0.06);
@@ -45,6 +61,7 @@
 
   /* motion */
   --ease: cubic-bezier(0.16, 1, 0.3, 1);
+  --ease-page: cubic-bezier(0.32, 0.72, 0, 1);
   --ease-soft: cubic-bezier(0.22, 1, 0.36, 1);
   --dur-fast: 160ms;
   --dur: 300ms;
@@ -54,24 +71,28 @@
 }
 
 [data-theme="dark"] {
-  --bg: #0a0b0e;
-  --surface: #131519;
-  --surface-hover: #1b1e24;
-  --surface-muted: #111317;
-  --mist: #15171c;
-  --mist-strong: #20232a;
+  --bg: #000000;
+  --surface: #1d1d1f;
+  --surface-hover: #2a2a2c;
+  --surface-muted: #161617;
+  --mist: #1d1d1f;
+  --mist-strong: #2c2c2e;
 
   --line: rgba(255, 255, 255, 0.12);
   --line-strong: rgba(255, 255, 255, 0.24);
 
-  --text: #f3f4f6;
-  --text-body: #cfd1d8;
-  --text-muted: #9a9da8;
-  --text-dim: #858894;
+  --text: #f5f5f7;
+  --text-body: #d2d2d7;
+  --text-muted: #a1a1a6;
+  --text-dim: #8e8e93;
 
-  --accent: #8c9bff;
-  --accent-hover: #a5b1ff;
-  --accent-soft: rgba(140, 155, 255, 0.14);
+  --accent: #2997ff;
+  --accent-hover: #47a9ff;
+  --accent-soft: rgba(41, 151, 255, 0.14);
+  --danger: #ff6961;
+  --success: #30d158;
+  --warning: #ffb340;
+  --stage-glow: #55555b;
   --selection-bg: rgba(41, 151, 255, 0.3);
   --selection-color: #ffffff;
 

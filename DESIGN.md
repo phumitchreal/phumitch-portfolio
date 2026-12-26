@@ -1,3 +1,17 @@
+> **v5 (Dec 2026)** supersedes everything below where they differ. Spec: `docs/superpowers/specs/2026-12-26-apple-film-home-design.md`.
+> - **Palette:** white / black / grey after the monochrome character; blue only for links, filled buttons (`--accent-fill`) and focus.
+> - **Home = five scenes** (`src/styles/home.css`): hero, zoom through the shirt, statement, work deck, bento.
+> - **Scene motion:** `position: sticky` + CSS variables written by `lib/scrollScene.ts`. Do not use ScrollTrigger pinning on React markup.
+>   The static layout is the default; motion needs `html.js` and `prefers-reduced-motion: no-preference`.
+> - **Character:** `public/character.svg` (hero), `character-small.webp` (boot), `character-head.webp` (`ZTIcon`). The hero draws the SVG once
+>   onto a large canvas for the zoom: scaling the SVG directly is blurry or drops frames.
+> - **Other pages** (`src/styles/pages.css`), one signature motion each: About — toolkit rows glide on a GSAP loop at one steady speed; Work — covers open like a
+>   laptop lid; Birthday — full-screen rolling countdown on black; 404 — the character is the zero. Legal pages stay still: headings beside text.
+> - **Page transitions** (`PageTransition.astro` + `motion.css`): menu pages slide sideways in menu order, other pages rise as a sheet and drop on the way back;
+>   the page behind shrinks and dims, the nav stays put.
+> - **Admin** (`src/styles/admin.css`): sidebar on desktop, tab bar on phones, 16px fields, and a save bar that appears only when something changed.
+> - **Black sections** carry `data-theme="dark"`; the nav switches to dark tokens over them.
+
 > **v4 (Dec 2026)** supersedes the v3 notes below where they differ: LINE Seed Sans TH; ink buttons with a cobalt accent;
 > floating auto-hiding nav with a gliding indicator; hero greeting roll + project strip; frameless work cards;
 > reveals use opacity/translate only (no blur). Surface and motion rules live in `src/styles/motion.css`.

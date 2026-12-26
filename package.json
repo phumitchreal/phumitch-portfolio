@@ -11,7 +11,8 @@
     "preview": "astro preview",
     "astro": "astro",
     "test:turnstile": "node scripts/test-turnstile.mjs",
-    "check:edge": "node scripts/check-edge.mjs"
+    "check:edge": "node scripts/check-edge.mjs",
+    "check:db": "node scripts/check-db-lock.mjs"
   },
   "dependencies": {
     "@jsquash/avif": "^2.1.1",

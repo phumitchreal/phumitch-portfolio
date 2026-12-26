@@ -23,44 +23,17 @@ const dateTh = `${WEEKDAYS_TH[target.getDay()]}ที่ ${target.getDate()} ${M
   <div class="relative flex min-h-screen flex-col overflow-x-clip text-fg-body">
     <SiteNav />
 
-    <main id="main" class="relative isolate flex flex-1 flex-col items-center px-4 pb-24 pt-20 text-center sm:pt-28 md:px-6">
-      <div class="reveal mb-12 md:mb-16">
-        <BackHome />
-      </div>
-
-      <h1 class="reveal reveal-1 mt-4 text-[36px] font-semibold leading-[1.05] tracking-[-0.03em] text-fg sm:text-[56px]">
-        <span data-lang="en">11 August 2008 <span class="font-normal text-fg-dim">· Guitar</span></span>
-        <span data-lang="th">11 สิงหาคม 2551 <span class="font-normal text-fg-dim">· กีต้า</span></span>
+    <main id="main" class="bd reel" data-theme="dark" data-no-reveal>
+      <h1 class="bd__title reveal">
+        <span data-lang="en">Guitar turns {target.getFullYear() - 2008} in</span>
+        <span data-lang="th">กีต้าจะอายุครบ {target.getFullYear() - 2008} ปีในอีก</span>
       </h1>
-      <p class="reveal reveal-2 mt-4 max-w-[620px] text-[15px] leading-relaxed text-fg-muted sm:text-[17px]">
-        <span data-lang="en">Counting down to the next birthday — {dateEn} (live, second by second).</span>
-        <span data-lang="th">นับถอยหลังสู่วันเกิดครั้งถัดไป — {dateTh} (เรียลไทม์ทุกวินาที)</span>
+      <div class="reveal reveal-2 w-full"><BirthdayCountdown client:load /></div>
+      <p class="bd__date reveal reveal-4">
+        <span data-lang="en">{dateEn}</span>
+        <span data-lang="th">{dateTh}</span>
       </p>
-
-      <div
-        class="reveal reveal-3 mt-10 max-w-full rounded-[32px] bg-mist px-5 py-10 sm:px-10 sm:py-14"
-      >
-        <BirthdayCountdown
-          client:load
-          fontSize="clamp(1.6rem, 8vw, 3.75rem)"
-          gap="clamp(10px, 4.5vw, 30px)"
-          showSeparators
-          fontFamily="var(--ff-body)"
-          tint="var(--text)"
-          labelColor="var(--text-muted)"
-          labels={{
-            days: { en: "Days", th: "วัน" },
-            hours: { en: "Hours", th: "ชั่วโมง" },
-            minutes: { en: "Minutes", th: "นาที" },
-            seconds: { en: "Seconds", th: "วินาที" },
-          }}
-        />
-      </div>
-
-      <p class="reveal reveal-4 mt-5 text-[12px] font-medium tracking-[0.12em] text-fg-dim uppercase md:mt-6">
-        <span data-lang="en">Until {dateEn}</span>
-        <span data-lang="th">จนถึง{dateTh}</span>
-      </p>
+      <div class="reveal reveal-5"><BackHome /></div>
     </main>
 
     <Footer active="birthday" />

@@ -1,12 +1,14 @@
 ---
 import "../styles/global.css";
 import "../styles/motion.css";
+import "../styles/pages.css";
 import Preloader from "../components/Preloader.tsx";
 import SmoothScroll from "../components/SmoothScroll.astro";
 import Reveal from "../components/Reveal.astro";
 import LanguageGate from "../components/LanguageGate.tsx";
 import TurnstileGuard from "../components/TurnstileGuard.tsx";
 import { ClientRouter } from "astro:transitions";
+import PageTransition from "../components/PageTransition.astro";
 
 interface Props {
   title?: string;
@@ -163,6 +165,7 @@ const socialImageAlt = ogImageAlt ?? title;
 
 
     <SmoothScroll />
+    <PageTransition />
     <Reveal />
 
     <script>

@@ -74,6 +74,8 @@ scripts/test-turnstile.mjs  # `pnpm test:turnstile` — 19-check endpoint suite
   key, a blocked script, or an unreachable API lock a visitor out of static content. Overlays
   announce `crinoid:preloader-done` / `crinoid:lang-chosen`; the gate queues behind them.
   Secrets live in `.env.local` + Vercel env only (`.env.example` documents every name).
+- **Admin:** sign-in is Supabase Auth; the database rules in `supabase/*.sql` decide who may write, never the browser.
+  Every admin write ends in `.select("id")` and goes through `assertSaved` (`lib/adminAuth.ts`). `pnpm check:db` proves visitors cannot write.
 - **No `any`, no `@ts-ignore`.** Use `type`/`interface`.
 - Conventional Commits (`feat:`, `fix:`, `chore:`, `docs:`). Run `pnpm astro check && pnpm build` before committing.
 

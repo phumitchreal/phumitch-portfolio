@@ -394,10 +394,25 @@ const activeKey = links.find((l) => l.href === markedHref)?.key;
       header.toggleAttribute("data-scrolled", y > 8 && !menuOpen);
       // The nav stays pinned; clear any stale hide state from older markup.
       header.removeAttribute("data-hidden");
+      // Over the homepage's black scenes the bar uses the dark tokens.
+      var onStage = Array.prototype.some.call(document.querySelectorAll(".film, .reel"), function (scene) {
+        var box = scene.getBoundingClientRect();
+        if (box.top > 40 || box.bottom < 40) return false;
+        if (!scene.matches(".film")) return true;
+        // Film: black once the zoom is deep enough, or at the text block when static.
+        if (getComputedStyle(scene.firstElementChild).position !== "sticky") {
+          return scene.querySelector(".film__say").getBoundingClientRect().top < 40;
+        }
+        return -box.top / (box.height - window.innerHeight) > 0.27;
+      });
+      if (onStage && !menuOpen) header.setAttribute("data-theme", "dark");
+      else header.removeAttribute("data-theme");
     };
     window.__crinoidNavScroll = onScroll;
     onScroll();
     window.addEventListener("scroll", onScroll, { passive: true });
+    // The page content is parsed after this script, so check again once it is there.
+    document.addEventListener("astro:page-load", onScroll, { once: true });
 
     // Pill that glides to the hovered / focused link and rests on the current one.
     var group = header.querySelector("[data-nav-group]");
@@ -416,6 +431,15 @@ const activeKey = links.find((l) => l.href === markedHref)?.key;
     });
     group.addEventListener("pointerleave", rest);
     group.addEventListener("focusout", rest);
+    // After a page change, start where the pill was on the last page and glide from there.
+    if (window.__crinoidPill) {
+      pill.style.transition = "none";
+      pill.style.cssText += window.__crinoidPill;
+      void pill.offsetWidth;
+      pill.style.transition = "";
+    }
+    var rested = rest;
+    rest = function () { rested(); window.__crinoidPill = "opacity:" + pill.style.opacity + ";width:" + pill.style.width + ";transform:" + pill.style.transform; };
     requestAnimationFrame(rest);
     if (document.fonts) document.fonts.ready.then(rest);
     // Language change alters link widths.

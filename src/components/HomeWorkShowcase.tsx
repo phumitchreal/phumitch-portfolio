@@ -1,8 +1,9 @@
-import React, { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { ArrowUpRightIcon as ArrowUpRight } from "@phosphor-icons/react";
 import { L } from "../i18n.ts";
 import type { DBProject } from "../lib/portfolioData.ts";
 import { getCoverSrcSet, getProjectCover, isDesignWork } from "../lib/projectMedia.ts";
+import { onScrollFrame, span } from "../lib/scrollScene.ts";
 import DesignShowcase from "./DesignShowcase.tsx";
 
 interface Props {
@@ -18,7 +19,7 @@ const categoryLabels: Record<string, { en: string; th: string }> = {
 
 export default function HomeWorkShowcase({ initialWorks }: Props) {
   const [works, setWorks] = useState<DBProject[]>(initialWorks || []);
-  const sectionRef = useRef<HTMLElement>(null);
+  const deck = useRef<HTMLUListElement>(null);
 
   const fetchLiveProjects = async () => {
     try {
@@ -84,6 +85,23 @@ export default function HomeWorkShowcase({ initialWorks }: Props) {
     };
   }, []);
 
+  // Reads the cards live on every frame, so refetched projects need no re-binding.
+  useEffect(
+    () =>
+      onScrollFrame(() => {
+        const cards = [...(deck.current?.children ?? [])] as HTMLElement[];
+        const vh = window.innerHeight;
+        const tops = cards.map((card) => card.getBoundingClientRect().top);
+        cards.forEach((card, i) => {
+          const rest = parseFloat(getComputedStyle(card).top) || 0;
+          const next = tops[i + 1];
+          card.style.setProperty("--enter", span(tops[i], vh, rest).toFixed(4));
+          card.style.setProperty("--cover", next === undefined ? "0" : span(next, vh, rest).toFixed(4));
+        });
+      }),
+    []
+  );
+
   const devWorks = works.filter((w) => !isDesignWork(w));
   const designWorks = works.filter((w) => isDesignWork(w));
 
@@ -91,82 +109,85 @@ export default function HomeWorkShowcase({ initialWorks }: Props) {
   const ordered = featured ? [featured, ...devWorks.filter((x) => x !== featured)] : [];
 
   return (
-    <section id="works" ref={sectionRef} className="py-16 sm:py-24" data-no-reveal>
-      <div className="container-apple">
-        <div className="flex flex-col justify-between gap-6 sm:flex-row sm:items-end" data-reveal>
-          <h2 className="display">
+    <>
+      <section id="works" className="reel" data-theme="dark" data-no-reveal>
+        <div className="container-apple">
+          <h2 className="reel__title">
             <L en="Things I've built" th="ผลงานที่ลงมือทำ" />
           </h2>
-          <p className="max-w-[380px] text-[14px] text-fg-muted">
+          <p className="reel__lede">
             <L
-              en="Production websites, Discord bots and communities — designed for real use, not demos."
-              th="เว็บไซต์ Discord bot และคอมมูนิตี้ที่ใช้งานจริง — ออกแบบมาเพื่อ production ไม่ใช่แค่เดโม่"
+              en="Production websites, Discord bots and communities, made for real use."
+              th="เว็บไซต์ Discord bot และคอมมูนิตี้ที่มีคนใช้งานจริง"
             />
           </p>
         </div>
 
-        <div className="mt-8 grid grid-cols-1 gap-x-5 gap-y-9 sm:grid-cols-2 lg:grid-cols-3">
+        <ul ref={deck} className="deck">
           {ordered.map((work) => {
             const src = getProjectCover(work);
-            const CardTag: any = work.href ? "a" : "div";
             const label = categoryLabels[work.categories[0]];
+            const body = (
+              <>
+                <div className="deck__copy">
+                  <p className="deck__meta">
+                    {label && <span><L en={label.en} th={label.th} /></span>}
+                    <span className="tabular-nums">{work.year}</span>
+                  </p>
+                  <h3 className="deck__name">{work.title}</h3>
+                  {(work.desc || work.descTh) && (
+                    <p className="deck__desc">
+                      <L en={work.desc || work.descTh} th={work.descTh || work.desc} />
+                    </p>
+                  )}
+                  {work.href && (
+                    <span className="deck__link">
+                      <L en="Visit site" th="เปิดดูเว็บ" />
+                      <ArrowUpRight size={16} />
+                    </span>
+                  )}
+                </div>
+                <div className="deck__shot">
+                  {src ? (
+                    <img
+                      src={src}
+                      srcSet={getCoverSrcSet(src)}
+                      sizes="(min-width: 1024px) 940px, 92vw"
+                      alt=""
+                      loading="lazy"
+                      decoding="async"
+                    />
+                  ) : (
+                    <span className="deck__mono" aria-hidden="true">{work.monogram || work.title.slice(0, 2)}</span>
+                  )}
+                </div>
+              </>
+            );
             return (
-              <div key={work.id || work.title} data-reveal>
-                <CardTag
-                  {...(work.href ? { href: work.href, target: "_blank", rel: "noopener" } : {})}
-                  className="card block"
-                >
-                  <div className="shot aspect-[16/10]">
-                    {src ? (
-                      <img
-                        src={src}
-                        srcSet={getCoverSrcSet(src)}
-                        sizes="(min-width: 1024px) 340px, (min-width: 640px) 46vw, 94vw"
-                        alt={work.title}
-                        loading="lazy"
-                        decoding="async"
-                      />
-                    ) : (
-                      <div className="shot__mono grid place-items-center text-[32px] font-bold text-fg-dim">
-                        {work.monogram || work.title.slice(0, 2)}
-                      </div>
-                    )}
-                  </div>
-                  <div className="mt-3 flex items-start justify-between gap-4">
-                    <div className="min-w-0">
-                      <h3 className="text-[17px] font-bold leading-snug text-fg">
-                        {work.title}
-                      </h3>
-                      <p className="mt-1 line-clamp-2 text-[13px] text-fg-muted">
-                        <L en={work.desc} th={work.descTh} />
-                      </p>
-                      <p className="mt-2 flex flex-wrap gap-x-3 text-[12px] text-fg-dim">
-                        {label && <span><L en={label.en} th={label.th} /></span>}
-                        <span><L en={work.role} th={work.roleTh} /></span>
-                        <span className="tabular-nums">{work.year}</span>
-                      </p>
-                    </div>
-                    {work.href && (
-                      <span className="card__go" aria-hidden="true">
-                        <ArrowUpRight size={14} weight="bold" />
-                      </span>
-                    )}
-                  </div>
-                </CardTag>
-              </div>
+              <li key={work.id || work.title} className="deck__item">
+                {work.href ? (
+                  <a href={work.href} target="_blank" rel="noopener" className="deck__card">{body}</a>
+                ) : (
+                  <div className="deck__card">{body}</div>
+                )}
+              </li>
             );
           })}
-        </div>
+        </ul>
 
-        <DesignShowcase works={designWorks} />
-
-        <div className="mt-10 flex justify-center" data-reveal>
+        <div className="reel__more">
           <a href="/portfolio" className="btn-ghost">
             <L en="Explore all projects" th="สำรวจผลงานทั้งหมด" />
-            <ArrowUpRight size={16} weight="bold" />
+            <ArrowUpRight size={16} />
           </a>
         </div>
-      </div>
-    </section>
+      </section>
+
+      {designWorks.length > 0 && (
+        <div className="container-apple" data-no-reveal>
+          <DesignShowcase works={designWorks} />
+        </div>
+      )}
+    </>
   );
 }

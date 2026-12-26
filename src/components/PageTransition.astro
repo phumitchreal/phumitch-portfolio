@@ -1,0 +1,55 @@
+---
+/**
+ * Picks how one page hands over to the next; the motion itself is CSS (motion.css, "Page transitions").
+ *
+ * - Pages in the menu sit side by side: going right in the menu slides left, and back again.
+ * - Everything else (legal, 404, leaving the site, admin) is a sheet that rises over the page
+ *   and drops away when you go back.
+ */
+---
+
+<script>
+
+  type Move = "next" | "prev" | "open" | "close" | "swap";
+
+  const menu = ["/", "/portfolio", "/about", "/birthday"];
+  const place = (url: URL) => menu.indexOf(url.pathname.replace(/\/+$/, "") || "/");
+
+  function pick(from: URL, to: URL, direction: string): Move {
+    const a = place(from);
+    const b = place(to);
+    if (a >= 0 && b >= 0) return a === b ? "swap" : b > a ? "next" : "prev";
+    if (a >= 0) return "open";
+    if (b >= 0) return "close";
+    return direction === "back" ? "close" : "open";
+  }
+
+  const html = document.documentElement;
+  let move: Move = "swap";
+  let run = 0;
+
+  // Before the old page is captured, so the nav is already lifted out of it.
+  document.addEventListener("astro:before-preparation", (e) => {
+    move = pick(e.from, e.to, e.direction);
+    html.dataset.move = move;
+  });
+
+  document.addEventListener("astro:before-swap", (e) => {
+    const id = ++run;
+    // Leftover wheel momentum must not scroll the page that is arriving.
+    window.__lenis?.stop();
+    const done = () => {
+      if (id === run) delete html.dataset.move;
+    };
+    e.viewTransition.finished.then(done, done);
+  });
+
+  // The swap replaces the attributes on <html>.
+  document.addEventListener("astro:after-swap", () => {
+    html.dataset.move = move;
+    // Black pages need the dark nav from their first frame.
+    if (document.querySelector("main.reel")) document.querySelector("[data-site-header]")?.setAttribute("data-theme", "dark");
+  });
+
+  document.addEventListener("astro:page-load", () => window.__lenis?.start());
+</script>

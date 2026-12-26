@@ -1,4 +1,4 @@
-/** Round avatar: the head of the character illustration (phumitch-character.svg), cropped with CSS. */
+/** Round avatar: the head of the character illustration (character-head.webp). */
 export default function ZTIcon({ size = 24, className = "", style }: { size?: number; className?: string; style?: React.CSSProperties }) {
   return (
     <span
@@ -11,11 +11,10 @@ export default function ZTIcon({ size = 24, className = "", style }: { size?: nu
         width: size,
         height: size,
         borderRadius: "50%",
-        backgroundColor: "#e6ebff",
-        backgroundImage: "url(/phumitch-character.svg)",
+        backgroundColor: "var(--avatar-bg)",
+        backgroundImage: "url(/character-head.webp)",
         backgroundRepeat: "no-repeat",
-        backgroundSize: `${size * 2.5}px auto`,
-        backgroundPosition: `${-size * 0.75}px ${size * 0.04}px`,
+        backgroundSize: "cover",
       }}
     />
   );

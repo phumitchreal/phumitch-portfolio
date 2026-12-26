@@ -21,7 +21,7 @@ const { title, description, eyebrow, heading, updated, active } = Astro.props;
   <div class="relative flex min-h-screen flex-col text-fg-body">
     <SiteNav />
 
-    <main id="main" class="relative mx-auto w-full max-w-[820px] flex-1 px-4 pb-20 pt-20 sm:px-6 sm:pt-28">
+    <main id="main" class="relative mx-auto w-full max-w-[1120px] flex-1 px-4 pb-20 pt-28 sm:px-6 sm:pt-40">
       <PageHero eyebrow={eyebrow}>
         <span data-lang="en">{heading.en}</span><span data-lang="th">{heading.th}</span>
       </PageHero>
@@ -30,11 +30,11 @@ const { title, description, eyebrow, heading, updated, active } = Astro.props;
         <span data-lang="en">{updated.en}</span><span data-lang="th">{updated.th}</span>
       </p>
 
-      <div class="prose-editorial mt-10">
+      <div class="prose-editorial mt-14">
         <slot />
       </div>
 
-      <div class="mt-14 border-t border-line pt-8">
+      <div class="mt-10 flex justify-center">
         <BackHome />
       </div>
     </main>

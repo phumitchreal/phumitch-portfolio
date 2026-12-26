@@ -17,7 +17,7 @@ import Footer from "../components/Footer.astro";
     >
       <div
         id="redirect-card"
-        class="w-full max-w-[560px] rounded-[28px] border border-[var(--line)] bg-[var(--surface)] p-7 shadow-[var(--shadow-card)] transition-[opacity,transform] duration-[250ms] ease-[var(--ease)] sm:p-10"
+        class="w-full max-w-[560px] rounded-[28px] border border-[var(--line)] bg-[var(--surface)] p-7 shadow-[var(--shadow-card)] transition-[opacity,transform] duration-[420ms] ease-[var(--ease-page)] motion-reduce:transition-none sm:p-10"
       >
         <div class="inline-flex items-center gap-2 rounded-full border border-[var(--line)] bg-[var(--bg)] px-3.5 py-1.5 text-[12px] font-medium tracking-[0.12em] uppercase text-[var(--text-muted)]">
           <span class="size-1.5 rounded-full bg-[var(--accent)] animate-pulse" aria-hidden="true"></span>
@@ -129,11 +129,11 @@ import Footer from "../components/Footer.astro";
           }
           if (cardEl) {
             cardEl.style.opacity = "0";
-            cardEl.style.transform = "translateY(-8px) scale(0.985)";
+            cardEl.style.transform = "translateY(-60vh) scale(0.9)";
           }
           setTimeout(function () {
             window.location.replace(target);
-          }, 250);
+          }, 360);
         }
 
         if (hostEl) hostEl.textContent = hostLabel;

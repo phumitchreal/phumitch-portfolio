@@ -1,33 +1,15 @@
-import React, { useState, useEffect } from "react";
-import { motion, useReducedMotion } from "framer-motion";
+import gsap from "gsap";
+import { ScrollTrigger } from "gsap/ScrollTrigger";
+import React, { Fragment, useEffect, useRef, useState } from "react";
 import { ArrowUpRightIcon as ArrowUpRight } from "@phosphor-icons/react/dist/csr/ArrowUpRight";
-import { CakeIcon as Cake } from "@phosphor-icons/react/dist/csr/Cake";
-import { CodeIcon as Code } from "@phosphor-icons/react/dist/csr/Code";
-import { EnvelopeSimpleIcon as EnvelopeSimple } from "@phosphor-icons/react/dist/csr/EnvelopeSimple";
 import { GlobeSimpleIcon as GlobeSimple } from "@phosphor-icons/react/dist/csr/GlobeSimple";
-import { GraduationCapIcon as GraduationCap } from "@phosphor-icons/react/dist/csr/GraduationCap";
-import { HeartIcon as Heart } from "@phosphor-icons/react/dist/csr/Heart";
-import { LightningIcon as Lightning } from "@phosphor-icons/react/dist/csr/Lightning";
-import { MapPinIcon as MapPin } from "@phosphor-icons/react/dist/csr/MapPin";
-import { RobotIcon as Robot } from "@phosphor-icons/react/dist/csr/Robot";
-import { SquaresFourIcon as SquaresFour } from "@phosphor-icons/react/dist/csr/SquaresFour";
-import { StackIcon as Stack } from "@phosphor-icons/react/dist/csr/Stack";
-import { TagIcon as Tag } from "@phosphor-icons/react/dist/csr/Tag";
-import { UserIcon as User } from "@phosphor-icons/react/dist/csr/User";
-import { WrenchIcon as Wrench } from "@phosphor-icons/react/dist/csr/Wrench";
-
-/** Any Phosphor icon component — keeps section/prop types readable. */
-type UIcon = React.ComponentType<{
-  size?: number | string;
-  weight?: "thin" | "light" | "regular" | "bold" | "fill" | "duotone";
-  className?: string;
-}>;
 import TheAstro from "@thesvg/react/astro";
 import TheClaude from "@thesvg/react/claude";
 import TheCursor from "@thesvg/react/cursor";
 import TheDirectAdmin from "@thesvg/react/directadmin-badge";
 import TheCopilot from "@thesvg/react/github-copilot";
 import TheAntigravity from "@thesvg/react/google-antigravity";
+import TheGsap from "@thesvg/react/gsap";
 import TheJavascript from "@thesvg/react/javascript";
 import TheNext from "@thesvg/react/nextdotjs";
 import TheNode from "@thesvg/react/nodedotjs";
@@ -35,37 +17,22 @@ import ThePython from "@thesvg/react/python";
 import TheReact from "@thesvg/react/react";
 import TheTailwind from "@thesvg/react/tailwindcss";
 import TheTypescript from "@thesvg/react/typescript";
-import LogoBlurRow from "./LogoBlurRow.tsx";
+import OpencodeIcon from "./OpencodeIcon.tsx";
 import { L, dicts } from "../i18n.ts";
-import { revealProps } from "../lib/motion.ts";
+import { onScrollFrame, span } from "../lib/scrollScene.ts";
 import { defaultProfile, type DBProfile } from "../lib/portfolioData.ts";
 
-function SectionHeader({ icon, title }: { icon: UIcon; title: React.ReactNode }) {
-  const IconCmp = icon;
-  return (
-    <div className="flex items-center gap-2">
-      <span className="text-fg-dim">
-        <IconCmp size={16} weight="regular" />
-      </span>
-      <h2 className="text-[15px] font-semibold tracking-[-0.01em] text-fg">{title}</h2>
-    </div>
-  );
-}
+/** Logos drawn in white, which need darkening on the light theme. */
+const whiteLogos = new Set(["Astro", "Copilot"]);
 
-const personal: [keyof typeof dicts.en.personal, UIcon][] = [
-  ["fullName", User],
-  ["nickname", Tag],
-  ["birthday", Cake],
-  ["location", MapPin],
-  ["status", Heart],
-  ["education", GraduationCap],
-];
+/** How many times each toolkit row repeats, enough to loop on very wide screens. */
+const COPIES = 6;
 
-const workIcons = [Code, Robot, Stack] as const;
+const facts: (keyof typeof dicts.en.personal)[] = ["nickname", "birthday", "location", "education", "status"];
 
 type BrandIcon = React.ComponentType<{ className?: string }>;
 
-const stacks: [keyof typeof dicts.en.toolkit, [string, BrandIcon][], UIcon][] = [
+const stacks: [keyof typeof dicts.en.toolkit, [string, BrandIcon][]][] = [
   [
     "languages",
     [
@@ -73,7 +40,6 @@ const stacks: [keyof typeof dicts.en.toolkit, [string, BrandIcon][], UIcon][] = 
       ["JavaScript", TheJavascript],
       ["Python", ThePython],
     ],
-    Code,
   ],
   [
     "frameworks",
@@ -82,9 +48,9 @@ const stacks: [keyof typeof dicts.en.toolkit, [string, BrandIcon][], UIcon][] = 
       ["React", TheReact],
       ["Astro", TheAstro],
       ["Tailwind", TheTailwind],
+      ["GSAP", TheGsap],
       ["Node.js", TheNode],
     ],
-    SquaresFour,
   ],
   [
     "tools",
@@ -93,9 +59,9 @@ const stacks: [keyof typeof dicts.en.toolkit, [string, BrandIcon][], UIcon][] = 
       ["Claude", TheClaude],
       ["Copilot", TheCopilot],
       ["Antigravity", TheAntigravity],
+      ["OpenCode", OpencodeIcon],
       ["DirectAdmin", TheDirectAdmin],
     ],
-    Wrench,
   ],
 ];
 
@@ -125,10 +91,15 @@ function DiscordIcon({ className }: { className?: string }) {
 
 
 
+/** Break a name only at its spaces; Thai would otherwise wrap in the middle of a name. */
+function Name({ text }: { text: string }) {
+  return <>{text.split(" ").map((part, i) => <Fragment key={i}>{i > 0 && " "}<span className="whitespace-nowrap">{part}</span></Fragment>)}</>;
+}
+
 export default function AboutPage({ profile = defaultProfile }: { profile?: DBProfile }) {
   const [liveProfile, setLiveProfile] = useState<DBProfile>(profile);
   const { en: enD, th: thD } = dicts;
-  const reduced = !!useReducedMotion();
+  const root = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     // 1. Fetch live profile on mount to guarantee fresh DB state
@@ -200,173 +171,185 @@ export default function AboutPage({ profile = defaultProfile }: { profile?: DBPr
     return [s.label, s.handle, s.href, IconCmp] as [string, string, string, BrandIcon];
   });
 
+  // The photo drifts inside its frame.
+  useEffect(
+    () =>
+      onScrollFrame(() => {
+        const vh = window.innerHeight;
+        const photo = root.current?.querySelector<HTMLElement>(".ab-photo");
+        if (photo) photo.style.setProperty("--open", span(photo.getBoundingClientRect().top, vh * 0.5, -vh * 0.7).toFixed(4));
+      }),
+    []
+  );
+
+  // GSAP: toolkit rows glide at one steady speed, whatever the scroll does, and ease to a
+  // stop under the pointer. Titles, facts, cards and links rise in as they appear.
+  useEffect(() => {
+    gsap.registerPlugin(ScrollTrigger);
+    const mm = gsap.matchMedia(root);
+    mm.add("(prefers-reduced-motion: no-preference)", () => {
+      const q = gsap.utils.selector(root);
+      const section = q(".ab-tools")[0] as HTMLElement;
+      const tracks = q(".ab-row__track") as HTMLElement[];
+
+      const loops = tracks.map((track, i) => {
+        const oneSet = track.scrollWidth / COPIES;
+        const from = i % 2 ? -100 / COPIES : 0;
+        return gsap.fromTo(track, { xPercent: from }, {
+          xPercent: i % 2 ? 0 : -100 / COPIES,
+          duration: oneSet / 70,
+          ease: "none",
+          repeat: -1,
+          paused: true,
+        });
+      });
+
+      ScrollTrigger.create({
+        trigger: section,
+        start: "top bottom",
+        end: "bottom top",
+        onToggle: (self) => loops.forEach((loop) => loop.paused(!self.isActive)),
+      });
+
+      const offs = tracks.map((track, i) => {
+        let held = false;
+        const hold = (next: boolean) => {
+          if (held === next) return;
+          held = next;
+          gsap.to(loops[i], { timeScale: held ? 0 : 1, duration: 0.8, ease: "power2.out", overwrite: true });
+        };
+        // Only a mouse that really moves: a row scrolling past a still pointer must not brake.
+        const move = (e: PointerEvent) => {
+          if (e.pointerType === "mouse" && (e.movementX || e.movementY)) hold(true);
+        };
+        const leave = () => hold(false);
+        track.addEventListener("pointermove", move);
+        track.addEventListener("pointerleave", leave);
+        return () => {
+          track.removeEventListener("pointermove", move);
+          track.removeEventListener("pointerleave", leave);
+        };
+      });
+
+      // Rows sweep in from opposite sides the first time.
+      gsap.from(q(".ab-row"), {
+        x: (i: number) => (i % 2 ? -1 : 1) * window.innerWidth * 0.5,
+        autoAlpha: 0,
+        duration: 1.5,
+        ease: "expo.out",
+        stagger: 0.12,
+        scrollTrigger: { trigger: section, start: "top 65%", once: true },
+      });
+
+      const rising = q(".section-huge, .ab-facts > div, .ab-skills > .tile, .ab-links > li");
+      gsap.set(rising, { autoAlpha: 0, y: 56 });
+      ScrollTrigger.batch(rising, {
+        start: "top 90%",
+        once: true,
+        onEnter: (batch) => gsap.to(batch, { autoAlpha: 1, y: 0, duration: 1.1, ease: "expo.out", stagger: 0.09, overwrite: true }),
+      });
+
+      return () => offs.forEach((off) => off());
+    });
+    return () => mm.revert();
+  }, []);
+
   return (
-    <div data-no-reveal>
-      {/* Dynamic Header */}
-      <header className="flex flex-col items-start gap-6 sm:flex-row sm:items-center sm:gap-7">
-        <img
-          src={liveProfile.about?.photo_url || "/about-photo.avif"}
-          alt={`${liveProfile.personal.fullName[1]} (${liveProfile.personal.nickname[1]}) — ${liveProfile.personal.fullName[0]}`}
-          className="h-24 w-24 shrink-0 rounded-full object-cover shadow-[var(--shadow-panel)] ring-1 ring-black/[0.06] sm:h-28 sm:w-28 transition-transform duration-300 hover:scale-105"
-          style={{ objectPosition: "center 30%" }}
-          loading="eager"
-        />
-        <div className="min-w-0">
-          <p className="eyebrow">
-            <span data-lang="en">About</span>
-            <span data-lang="th">เกี่ยวกับ</span>
-          </p>
-          <h1 className="page-title mt-2">
-            <span data-lang="en">{liveProfile.personal.fullName[0]}</span>
-            <span data-lang="th">{liveProfile.personal.fullName[1]}</span>
+    <div ref={root} data-no-reveal>
+      <header className="ab-hero container-apple">
+        <div className="ab-hero__copy">
+          <p className="eyebrow"><L en="About" th="เกี่ยวกับ" /></p>
+          <h1 className="huge-title mt-3">
+            <span data-lang="en"><Name text={liveProfile.personal.fullName[0]} /></span>
+            <span data-lang="th"><Name text={liveProfile.personal.fullName[1]} /></span>
           </h1>
-          <p className="mt-3 flex flex-wrap items-center gap-2">
-            <span className="inline-flex items-center rounded-full bg-accent-soft px-3 py-1 text-[12px] font-medium text-accent">
-              <span data-lang="en">Nickname: {liveProfile.personal.nickname[0]}</span>
-              <span data-lang="th">ชื่อเล่น: {liveProfile.personal.nickname[1]}</span>
-            </span>
-            <span className="inline-flex items-center rounded-full bg-mist px-3 py-1 text-[12px] font-medium text-fg-muted ring-1 ring-black/[0.04]">
-              <span data-lang="en">Status: {liveProfile.personal.status?.[0] || 'Single'}</span>
-              <span data-lang="th">สถานะ: {liveProfile.personal.status?.[1] || 'โสด'}</span>
-            </span>
+          <p className="ab-lede">
+            <L en={liveProfile.about?.desc_en || enD.about.desc} th={liveProfile.about?.desc_th || thD.about.desc} />
           </p>
+        </div>
+        <div className="ab-photo">
+          <img
+            src={liveProfile.about?.photo_url || "/about-photo.avif"}
+            alt={`${liveProfile.personal.fullName[1]} (${liveProfile.personal.nickname[1]}) — ${liveProfile.personal.fullName[0]}`}
+          />
         </div>
       </header>
 
-      {/* Dynamic Description Lede */}
-      <p className="lede mt-6">
-        <span data-lang="en">{liveProfile.about?.desc_en || enD.about.desc}</span>
-        <span data-lang="th">{liveProfile.about?.desc_th || thD.about.desc}</span>
-      </p>
-
-      <div className="mt-12 space-y-16">
-      {/* Personal Info Grid */}
-      <motion.section {...revealProps(0, reduced)}>
-        <SectionHeader icon={User} title={<L en={enD.personalTitle} th={thD.personalTitle} />} />
-        <div className="mt-4 grid grid-cols-1 gap-2.5 sm:grid-cols-2">
-          {personal.map(([key, IconCmp]) => (
-            <div
-              key={key}
-              className="group flex items-center justify-between gap-4 rounded-2xl bg-mist p-4 transition-all duration-300 hover:bg-mist-strong hover:shadow-[var(--shadow-card)]"
-            >
-              <div className="flex items-center gap-3">
-                <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-surface text-fg-dim shadow-[0_1px_3px_rgba(0,0,0,0.06)] ring-1 ring-black/[0.04] transition-all duration-300 group-hover:scale-105 group-hover:text-accent dark:ring-white/[0.08]">
-                  <IconCmp size={18} weight="regular" />
-                </span>
-                <span className="text-[13px] font-medium text-fg-muted transition-colors duration-300 group-hover:text-fg">
-                  <L en={enD.personal[key][0]} th={thD.personal[key][0]} />
-                </span>
-              </div>
-              <span className="text-right text-[13px] font-medium text-fg">
-                <L en={liveProfile.personal[key]?.[0] || enD.personal[key][1]} th={liveProfile.personal[key]?.[1] || thD.personal[key][1]} />
-              </span>
+      <section className="ab-section container-apple">
+        <h2 className="section-huge"><L en={enD.personalTitle} th={thD.personalTitle} /></h2>
+        <dl className="ab-facts">
+          {facts.map((key) => (
+            <div key={key}>
+              <dt><L en={enD.personal[key][0]} th={thD.personal[key][0]} /></dt>
+              <dd>
+                <L
+                  en={liveProfile.personal[key]?.[0] || enD.personal[key][1]}
+                  th={liveProfile.personal[key]?.[1] || thD.personal[key][1]}
+                />
+              </dd>
             </div>
           ))}
-        </div>
-      </motion.section>
+        </dl>
+      </section>
 
-      {/* What I Do */}
-      <motion.section {...revealProps(1, reduced)}>
-        <SectionHeader icon={Lightning} title={<L en={enD.doTitle} th={thD.doTitle} />} />
-        <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-3">
+      <section className="ab-section container-apple">
+        <h2 className="section-huge"><L en={enD.doTitle} th="สิ่งที่ผมทำ" /></h2>
+        <div className="ab-skills">
           {liveProfile.what_i_do.map((item, i) => {
-            const IconCmp = workIcons[i] || Code;
+            const [enTitle, ...enRest] = item.en.split(" · ");
+            const [thTitle, ...thRest] = item.th.split(" · ");
             return (
-              <div
-                key={i}
-                className="group relative flex flex-col justify-between rounded-2xl bg-mist p-5 transition-all duration-300 hover:bg-mist-strong hover:shadow-[var(--shadow-card)]"
-              >
-                <div className="flex items-center justify-between">
-                  <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-surface text-fg-dim shadow-[0_1px_3px_rgba(0,0,0,0.06)] ring-1 ring-black/[0.04] transition-all duration-300 group-hover:scale-105 group-hover:text-accent dark:ring-white/[0.08]">
-                    <IconCmp size={18} weight="regular" />
-                  </span>
-                  <span className="text-[12px] font-semibold tabular-nums text-accent">
-                    0{i + 1}
-                  </span>
-                </div>
-                <p className="mt-5 text-[13px] leading-relaxed text-fg-body">
-                  <L en={item.en} th={item.th} />
-                </p>
+              <div key={i} className="tile">
+                <h3 className="text-[1.5rem] font-extrabold text-fg"><L en={enTitle} th={thTitle} /></h3>
+                <p className="mt-2 text-[1.0625rem] text-fg-muted"><L en={enRest.join(", ")} th={thRest.join(", ")} /></p>
               </div>
             );
           })}
         </div>
-      </motion.section>
+      </section>
 
-      {/* Toolkit */}
-      <motion.section {...revealProps(2, reduced)}>
-        <SectionHeader icon={Wrench} title={<L en={enD.toolkitTitle} th={thD.toolkitTitle} />} />
+      <section className="ab-section ab-tools">
+        <h2 className="section-huge container-apple"><L en={enD.toolkitTitle} th={thD.toolkitTitle} /></h2>
+        {stacks.map(([cat, tags]) => (
+          <div key={cat} className="ab-row">
+            <p className="sr-only"><L en={enD.toolkit[cat]} th={thD.toolkit[cat]} /></p>
+            <ul className="ab-row__track">
+              {Array.from({ length: COPIES }, (_, copy) => copy).flatMap((copy) =>
+                tags.map(([tag, TagIcon]) => (
+                  <li key={`${copy}-${tag}`} className="ab-chip" data-copy={copy || undefined} aria-hidden={copy > 0 || undefined}>
+                    {tag === "GSAP" ? (
+                      // Its logo is the name itself, so it stands in for the text; the viewBox trims the empty space.
+                      <><TheGsap className="ab-chip__wordmark" viewBox="0 7.5 24 9" aria-hidden="true" /><span className="sr-only">{tag}</span></>
+                    ) : (
+                      <><TagIcon className={`ab-chip__icon ${whiteLogos.has(tag) ? "ab-chip__icon--white" : ""}`} />{tag}</>
+                    )}
+                  </li>
+                ))
+              )}
+            </ul>
+          </div>
+        ))}
+      </section>
 
-        <div className="mt-4 overflow-hidden rounded-2xl bg-mist p-2">
-          <LogoBlurRow logos={["Cursor", "Claude", "Copilot", "Antigravity", "opencode"]} desktopCount={5} mobileCount={3} />
-        </div>
-
-        <div className="mt-6 grid grid-cols-1 gap-4 md:grid-cols-3">
-          {stacks.map(([cat, tags, IconCmp]) => (
-            <div key={cat} className="flex flex-col rounded-2xl bg-mist p-5 transition-all duration-300 hover:bg-mist-strong">
-              <p className="flex items-center gap-2.5 text-[13px] font-semibold text-fg-muted">
-                <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-surface text-fg-dim shadow-[0_1px_2px_rgba(0,0,0,0.05)] ring-1 ring-black/[0.04] dark:ring-white/[0.08]">
-                  <IconCmp size={15} weight="bold" />
-                </span>
-                <L en={enD.toolkit[cat]} th={thD.toolkit[cat]} />
-              </p>
-              <div className="mt-4 flex flex-wrap gap-2">
-                {tags.map(([tag, TagIcon]) => (
-                  <span
-                    key={tag}
-                    className="group flex items-center gap-2 rounded-full bg-surface px-3 py-1.5 text-[12px] font-medium text-fg-body shadow-[0_1px_2px_rgba(0,0,0,0.05)] ring-1 ring-black/[0.04] transition-all duration-300 hover:-translate-y-0.5 hover:shadow-md dark:ring-white/[0.08]"
-                  >
-                    <TagIcon className="h-4 w-4 shrink-0 opacity-70 grayscale transition-all duration-300 group-hover:scale-110 group-hover:opacity-100 group-hover:grayscale-0" />
-                    {tag}
-                  </span>
-                ))}
-              </div>
-            </div>
-          ))}
-        </div>
-      </motion.section>
-
-      {/* Social / Contact Links */}
-      <motion.section {...revealProps(3, reduced)}>
-        <SectionHeader icon={EnvelopeSimple} title={<L en={enD.contactTitle} th={thD.contactTitle} />} />
-        <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
+      <section className="ab-section container-apple">
+        <h2 className="section-huge"><L en={enD.contactTitle} th={thD.contactTitle} /></h2>
+        <ul className="ab-links">
           {activeSocials.map(([label, handle, href, IconCmp]) => (
-            <motion.a
-              key={label}
-              href={href}
-              target={href.startsWith("http") ? "_blank" : undefined}
-              rel={href.startsWith("http") ? "noopener" : undefined}
-              className="group flex items-center justify-between gap-4 rounded-2xl bg-mist p-4 transition-all duration-300 hover:bg-mist-strong hover:shadow-[var(--shadow-card)]"
-              {...revealProps(0, reduced)}
-            >
-              <div className="flex items-center gap-3.5">
-                <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-surface text-fg-muted shadow-[0_1px_3px_rgba(0,0,0,0.06)] ring-1 ring-black/[0.04] transition-all duration-300 group-hover:scale-105 group-hover:text-accent dark:ring-white/[0.08]">
-                  <IconCmp className="h-5 w-5" />
-                </span>
-                <div>
-                  <p className="text-[14px] font-semibold text-fg transition-colors duration-300 group-hover:text-accent">
-                    {label}
-                  </p>
-                  <p className="mt-0.5 text-[12px] text-fg-muted">
-                    {handle}
-                  </p>
-                </div>
-              </div>
-
-              <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-surface text-fg-dim shadow-[0_1px_3px_rgba(0,0,0,0.06)] ring-1 ring-black/[0.04] transition-all duration-300 group-hover:text-accent dark:ring-white/[0.08]">
-                <ArrowUpRight
-                  weight="bold"
-                  size={15}
-                  className="transition-transform duration-300 group-hover:translate-x-0.5 group-hover:-translate-y-0.5"
-                />
-              </span>
-            </motion.a>
+            <li key={label}>
+              <a
+                href={href}
+                target={href.startsWith("http") ? "_blank" : undefined}
+                rel={href.startsWith("http") ? "noopener" : undefined}
+              >
+                <IconCmp className="size-7 shrink-0" />
+                <span className="ab-links__label">{label}</span>
+                <span className="ab-links__handle">{handle}</span>
+                <ArrowUpRight size={24} className="ab-links__go" />
+              </a>
+            </li>
           ))}
-        </div>
-      </motion.section>
-    </div>
+        </ul>
+      </section>
     </div>
   );
 }
-
-

@@ -48,7 +48,7 @@ export default function Preloader({ enabled = true }: { enabled?: boolean }) {
   return (
     <div ref={root} className="boot" role="status" aria-label="Loading">
       <div className="boot__inner">
-        <span className="boot__stage"><i className="boot__disc" /><img src="/phumitch-character.svg" alt="" width={1024} height={1536} className="boot__logo" /></span>
+        <span className="boot__stage"><i className="boot__disc" /><img src="/character-small.webp" alt="" width={128} height={420} className="boot__logo" /></span>
         <p className="boot__label">phumitch.space</p>
         <div className="boot__bar"><span className="boot__fill" /></div>
         <p className="boot__count"><span className="boot__num">0</span>%</p>

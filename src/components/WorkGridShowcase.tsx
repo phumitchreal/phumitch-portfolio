@@ -1,10 +1,10 @@
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
   ArrowUpRightIcon as ArrowUpRight,
-  ArrowRightIcon as ArrowRight,
 } from "@phosphor-icons/react";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { EASE } from "../lib/motion.ts";
+import { onScrollFrame, span } from "../lib/scrollScene.ts";
 import { dicts, L } from "../i18n.ts";
 import type { DBProject } from "../lib/portfolioData.ts";
 import { getCoverSrcSet, getProjectCover, isDesignWork } from "../lib/projectMedia.ts";
@@ -14,8 +14,6 @@ import ImageLightbox from "./ImageLightbox.tsx";
 interface Props {
   initialWorks: DBProject[];
 }
-
-const accents = ["20%", "28%", "14%", "34%", "24%", "18%"];
 
 const filters = [
   { id: "all", en: dicts.en.work.filterAll, th: dicts.th.work.filterAll },
@@ -108,88 +106,64 @@ export default function WorkGridShowcase({ initialWorks }: Props) {
     [devWorks, filter]
   );
 
+  // Covers open like a laptop lid as they scroll in. Re-binds when the list changes,
+  // so tiles brought in by a filter are placed straight away.
+  const grid = useRef<HTMLDivElement>(null);
+  useEffect(
+    () =>
+      onScrollFrame(() => {
+        const vh = window.innerHeight;
+        grid.current?.querySelectorAll<HTMLElement>(".lid").forEach((lid) => {
+          lid.style.setProperty("--open", span(lid.getBoundingClientRect().top, vh, vh * 0.42).toFixed(4));
+        });
+      }),
+    [filtered]
+  );
+
   const renderTileBody = (work: DBProject, index: number) => {
     const cover = getProjectCover(work);
-    const accent = accents[index % accents.length];
-
     return (
       <>
-        <div className="relative overflow-hidden rounded-[20px] border border-line bg-mist">
-          <div className="work-cover-frame aspect-[16/10]">
-            <div className="work-cover-media">
-              {cover ? (
-                <img
-                  src={cover}
-                  srcSet={getCoverSrcSet(cover)}
-                  sizes="(min-width: 1024px) 340px, (min-width: 640px) 46vw, 92vw"
-                  alt={work.title}
-                  loading="lazy"
-                  decoding="async"
-                  className="h-full w-full object-cover"
-                />
-              ) : (
-                <div
-                  className="work-cover"
-                  style={{ "--cover-accent": accent } as React.CSSProperties}
-                  aria-hidden="true"
-                >
-                  <span className="work-cover__mono">{work.monogram}</span>
-                </div>
-              )}
-            </div>
-
-            {work.featured ? (
-              <span className="absolute left-3 top-3 rounded-full bg-surface/85 px-2.5 py-1 text-[11px] font-semibold text-fg-muted backdrop-blur">
-                <L en={dicts.en.work.featured} th={dicts.th.work.featured} />
-              </span>
-            ) : null}
-
-            {work.href || cover ? (
-              <span className="pointer-events-none absolute right-3 top-3 grid size-8 place-items-center rounded-full bg-fg/80 text-bg opacity-0 shadow-lg backdrop-blur transition-all duration-300 group-hover:rotate-90 group-hover:opacity-100">
-                <ArrowUpRight size={15} weight="bold" />
-              </span>
-            ) : null}
-          </div>
-        </div>
-
-        <div className="flex flex-1 flex-col px-1 pb-1 pt-5">
-          <div className="flex items-center justify-between gap-3 text-[12px] text-fg-dim">
-            <span>
-              <L en={work.role} th={work.roleTh} />
-            </span>
+        <div className="pf-card__copy">
+          <p className="deck__meta">
+            {work.role && <span><L en={work.role} th={work.roleTh || work.role} /></span>}
             <span className="tabular-nums">{work.year}</span>
-          </div>
-
-          <h3 className="mt-1.5 text-[17px] font-bold leading-snug text-fg">
-            {work.title}
-          </h3>
-
-          <p className="mt-1.5 max-w-[520px] text-[14px] leading-relaxed text-fg-muted">
-            <L en={work.desc} th={work.descTh} />
           </p>
-
-          <div className="mt-auto flex flex-wrap gap-1.5 pt-4">
-            {work.tags.map((tag) => (
-              <span
-                key={tag}
-                className="rounded-full bg-surface px-2.5 py-1 text-[11px] font-medium text-fg-dim"
-              >
-                {tag}
-              </span>
-            ))}
+          <h2 className="pf-card__name">{work.title}</h2>
+          {(work.desc || work.descTh) && (
+            <p className="deck__desc"><L en={work.desc || work.descTh} th={work.descTh || work.desc} /></p>
+          )}
+          {(work.href || cover) && (
+            <span className="deck__link">
+              {work.href ? <L en="Visit site" th="เปิดดูเว็บ" /> : <L en="View image" th="ดูภาพ" />}
+              <ArrowUpRight size={16} />
+            </span>
+          )}
+        </div>
+        <div className="lid">
+          <div className="lid__screen">
+            {cover ? (
+              <img
+                src={cover}
+                srcSet={getCoverSrcSet(cover)}
+                sizes={index === 0 ? "(min-width: 1024px) 1000px, 92vw" : "(min-width: 900px) 560px, 92vw"}
+                alt=""
+                loading={index === 0 ? "eager" : "lazy"}
+                decoding="async"
+              />
+            ) : (
+              <span className="deck__mono" aria-hidden="true">{work.monogram}</span>
+            )}
           </div>
         </div>
       </>
     );
   };
 
-  const tileClass =
-    "work-tile card group flex h-full w-full flex-col text-left";
-
   return (
-    <section className="mt-2">
+    <section data-no-reveal>
       <div
-        className="inline-flex flex-wrap items-center gap-1 rounded-full bg-mist p-1"
+        className="pf-filters"
         role="group"
         aria-label={dicts.en.work.filterLabel}
       >
@@ -220,7 +194,7 @@ export default function WorkGridShowcase({ initialWorks }: Props) {
         })}
       </div>
 
-      <div data-work-grid className="mt-8 grid grid-cols-1 gap-x-5 gap-y-9 sm:grid-cols-2 lg:grid-cols-3">
+      <div ref={grid} data-work-grid className="pf-grid">
         <AnimatePresence mode="popLayout" initial={false}>
           {filtered.map((work, index) => {
             const cover = getProjectCover(work);
@@ -234,13 +208,14 @@ export default function WorkGridShowcase({ initialWorks }: Props) {
             return (
               <motion.div
                 key={work.id || work.title}
+                className="pf-item"
                 layout={!reduced}
                 initial={reduced ? false : { opacity: 0, scale: 0.96 }}
                 animate={{ opacity: 1, scale: 1 }}
                 exit={{ opacity: 0, scale: 0.96 }}
                 transition={{ duration: 0.45, ease: EASE }}
               >
-                <Tag {...tagProps} className={tileClass} data-work-tile data-tags={work.categories.join(",")}>
+                <Tag {...tagProps} className="pf-card" data-work-tile data-tags={work.categories.join(",")}>
                   {renderTileBody(work, index)}
                 </Tag>
               </motion.div>
@@ -255,21 +230,12 @@ export default function WorkGridShowcase({ initialWorks }: Props) {
         </p>
       )}
 
-      <a
-        href="https://zexta.xyz"
-        target="_blank"
-        rel="noopener"
-        className="group mt-8 flex items-center justify-between gap-4 rounded-[24px] bg-[var(--surface)] border border-[var(--line)] px-6 py-5 shadow-[var(--shadow-card)] transition-[border-color,background-color,box-shadow] duration-300 ease-[var(--ease)] hover:border-[var(--line-strong)] hover:bg-[var(--surface-hover)] sm:px-8 sm:py-6"
-      >
-        <div>
-          <p className="text-[16px] font-semibold tracking-[-0.015em] text-fg">
-            <L en={dicts.en.work.moreProjects} th={dicts.th.work.moreProjects} />
-          </p>
-          <p className="mt-0.5 text-[13px] text-fg-muted">zexta.xyz</p>
-        </div>
-        <span className="grid size-9 place-items-center rounded-full bg-surface text-fg shadow-[var(--shadow-card)] transition-transform duration-300 group-hover:translate-x-1">
-          <ArrowRight size={16} weight="bold" />
+      <a href="https://zexta.xyz" target="_blank" rel="noopener" className="pf-more">
+        <span>
+          <L en={dicts.en.work.moreProjects} th={dicts.th.work.moreProjects} />
+          <small>zexta.xyz</small>
         </span>
+        <ArrowUpRight size={32} />
       </a>
 
       {preview && (

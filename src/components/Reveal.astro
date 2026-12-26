@@ -8,6 +8,8 @@
   gsap.registerPlugin(ScrollTrigger);
 
   const seen = new WeakSet<Element>();
+  // After a page transition the first screen has already arrived: hiding it again would flash.
+  let arrived = false;
   const reduce = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
   function collect(): Element[] {
@@ -31,8 +33,9 @@
   }
 
   function run() {
-    const els = collect();
-    els.forEach((el) => seen.add(el));
+    const found = collect();
+    found.forEach((el) => seen.add(el));
+    const els = arrived ? found.filter((el) => el.getBoundingClientRect().top > window.innerHeight * 0.92) : found;
     if (!els.length) return;
     if (reduce()) { gsap.set(els, { autoAlpha: 1, clearProps: "transform" }); return; }
     gsap.set(els, { autoAlpha: 0, y: 32 });
@@ -50,5 +53,8 @@
   }
 
   document.addEventListener("astro:page-load", boot);
-  document.addEventListener("astro:before-swap", () => ScrollTrigger.getAll().forEach((t) => t.kill()));
+  document.addEventListener("astro:before-swap", () => {
+    arrived = true;
+    ScrollTrigger.getAll().forEach((t) => t.kill());
+  });
 </script>

@@ -17,7 +17,7 @@ const initialWorks = await getProjects();
   <div class="relative flex min-h-screen flex-col text-fg-body">
     <SiteNav />
 
-    <main id="main" class="relative mx-auto w-full max-w-[1088px] flex-1 px-4 pb-20 pt-20 sm:px-6 sm:pt-28">
+    <main id="main" class="relative mx-auto w-full max-w-[1240px] flex-1 px-4 pb-20 pt-28 sm:px-6 sm:pt-40">
       <PageHero
         eyebrow={{ en: "Portfolio", th: "ผลงาน" }}
         lede={{
@@ -32,7 +32,7 @@ const initialWorks = await getProjects();
         <WorkGridShowcase client:load initialWorks={initialWorks} />
       </div>
 
-      <div class="mt-14 border-t border-line pt-8">
+      <div class="mt-16 flex justify-center">
         <BackHome />
       </div>
     </main>

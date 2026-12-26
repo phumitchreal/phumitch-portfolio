@@ -18,10 +18,10 @@ const profile = await getProfile();
   <div class="relative flex min-h-screen flex-col text-fg-body">
     <SiteNav />
 
-    <main id="main" class="relative z-10 mx-auto w-full max-w-[1080px] flex-1 px-4 pb-20 pt-20 sm:px-6 sm:pt-28">
+    <main id="main" class="relative z-10 w-full flex-1 pb-20 pt-28 sm:pt-40">
       <AboutPage profile={profile} client:load />
 
-      <div class="mt-16 border-t border-line pt-8">
+      <div class="container-apple mt-20 flex justify-center">
         <BackHome />
       </div>
     </main>

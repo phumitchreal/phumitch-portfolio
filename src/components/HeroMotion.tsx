@@ -1,11 +1,11 @@
 import gsap from "gsap";
-import { useEffect, useRef, useState } from "react";
+import { Fragment, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { ArrowUpRightIcon as ArrowUpRight } from "@phosphor-icons/react";
-import { getCoverSrcSet, getProjectCover, isDesignWork } from "../lib/projectMedia.ts";
-import { onPreloaderDone } from "../lib/preloader.ts";
-import LogoBlurRow from "./LogoBlurRow.tsx";
+import HeroCrew from "./HeroCrew.tsx";
+import { onScrollFrame, span } from "../lib/scrollScene.ts";
+import { segmentWords } from "../lib/segment.ts";
 import { L, dicts } from "../i18n.ts";
-import { defaultProfile, defaultPartners, type DBProfile, type DBProject } from "../lib/portfolioData.ts";
+import { defaultProfile, type DBProfile } from "../lib/portfolioData.ts";
 
 const GREETINGS = [
   { text: "สวัสดี", lang: "th" },
@@ -16,10 +16,30 @@ const GREETINGS = [
 
 interface Props {
   initialProfile?: DBProfile;
-  initialWorks?: DBProject[];
+  /** The about text, split into words at build time so server and browser markup match. */
+  statement: { en: string[]; th: string[] };
 }
 
-export default function HeroMotion({ initialProfile, initialWorks = [] }: Props) {
+/** Where the middle of the shirt sits inside the character image. */
+const CHEST_Y = 0.33;
+/** Share of the character's height the close-up canvas covers; matches .film__close-up. */
+const CLOSE_UP = 0.76;
+
+function Statement({ words, lang }: { words: string[]; lang: "en" | "th" }) {
+  return (
+    <span data-lang={lang} style={{ "--n": words.length } as CSSProperties}>
+      {words.map((word, i) => (
+        <Fragment key={i}>
+          <span className="film__word" style={{ "--i": i } as CSSProperties}>{word.trimEnd()}</span>
+          {/* Words never break inside, so the line-break points have to sit between them. */}
+          {/\s$/.test(word) ? " " : <wbr />}
+        </Fragment>
+      ))}
+    </span>
+  );
+}
+
+export default function HeroMotion({ initialProfile, statement }: Props) {
   const { en: enD, th: thD } = dicts;
   const root = useRef<HTMLElement>(null);
   const skip = useRef<() => void>(() => {});
@@ -76,43 +96,84 @@ export default function HeroMotion({ initialProfile, initialWorks = [] }: Props)
     };
   }, []);
 
-  const shots = initialWorks.filter((w) => !isDesignWork(w) && getProjectCover(w));
+  const aboutEn = profile.about?.desc_en || enD.about.desc;
+  const aboutTh = profile.about?.desc_th || thD.about.desc;
+  const words = useMemo(
+    () => ({
+      en: statement.en.join("") === aboutEn ? statement.en : segmentWords(aboutEn, "en"),
+      th: statement.th.join("") === aboutTh ? statement.th : segmentWords(aboutTh, "th"),
+    }),
+    [statement, aboutEn, aboutTh]
+  );
+
+  // Scaling the SVG itself is either blurry (cached) or slow (redrawn every frame), so
+  // draw it once onto a large canvas and let the GPU scale that during the zoom.
+  useEffect(() => {
+    const canvas = root.current?.querySelector<HTMLCanvasElement>(".film__close-up");
+    if (!canvas || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    let live = true;
+    const art = new Image();
+    art.src = "/character.svg";
+    void art.decode().then(() => {
+      const ctx = live ? canvas.getContext("2d") : null;
+      if (!ctx) return;
+      const large = window.innerWidth >= 900 && window.devicePixelRatio > 1.25;
+      canvas.height = large ? 6144 : 4096;
+      const full = canvas.height / CLOSE_UP;
+      canvas.width = Math.round((full * art.naturalWidth) / art.naturalHeight);
+      ctx.drawImage(art, 0, 0, canvas.width, full);
+      canvas.dataset.ready = "";
+    }).catch(() => {}); // The plain image keeps working without it.
+    return () => { live = false; };
+  }, []);
+
+  // The film: fly into the shirt until it fills the screen, then light the statement.
+  useEffect(() => {
+    const el = root.current;
+    const actor = el?.querySelector<HTMLElement>(".film__actor");
+    const closeUp = el?.querySelector<HTMLElement>(".film__close-up");
+    if (!el || !actor) return;
+    return onScrollFrame(() => {
+      const vw = window.innerWidth;
+      const vh = window.innerHeight;
+      const distance = el.offsetHeight - vh;
+      const p = distance > 0 ? span(-el.getBoundingClientRect().top, 0, distance) : 0;
+      const zoom = span(p, 0, 0.45);
+      const eased = zoom * zoom * (3 - 2 * zoom);
+      // Big enough for the plain part of the shirt to cover the viewport.
+      const h = actor.offsetHeight;
+      const full = Math.max(vw / (h * 0.15), vh / (h * 0.3)) * 1.1;
+      const set = (name: string, value: number) => el.style.setProperty(name, value.toFixed(4));
+      set("--zoom", eased);
+      const scale = Math.pow(full, eased);
+      set("--scale", scale);
+      set("--lift", eased * (vh / 2 - (actor.offsetTop + h * CHEST_Y)));
+      set("--copy", 1 - span(p, 0.01, 0.08));
+      set("--ink", span(p, 0.32, 0.43));
+      set("--say-in", span(p, 0.42, 0.48));
+      set("--say", span(p, 0.46, 0.9));
+      el.toggleAttribute("data-inside", p > 0.08);
+      el.toggleAttribute("data-close", scale > 1.2 && closeUp?.dataset.ready !== undefined);
+      el.toggleAttribute("data-black", p >= 0.43);
+    });
+  }, []);
 
   useEffect(() => {
     const mm = gsap.matchMedia(root);
     mm.add("(prefers-reduced-motion: no-preference)", (ctx) => {
       const q = gsap.utils.selector(root);
 
-      // Entrance: the disc and ring open, the character steps up, then the chips pop.
-      // The copy itself uses a CSS animation (motion.css) so it is never left hidden
-      // if hydration or GSAP is delayed.
-      const intro = gsap.timeline({ defaults: { ease: "expo.out", duration: 1.3 }, paused: document.documentElement.hasAttribute("data-boot") })
-        .fromTo(q(".art__disc"), { scale: 0.55, autoAlpha: 0 }, { scale: 1, autoAlpha: 1, duration: 1.6, ease: "back.out(1.4)" }, 0.1)
-        .fromTo(q(".art__ring"), { scale: 0.7, autoAlpha: 0 }, { scale: 1, autoAlpha: 1, duration: 1.8 }, 0.25)
-        .fromTo(q(".art__shadow"), { scaleX: 0, autoAlpha: 0 }, { scaleX: 1, autoAlpha: 1 }, 0.5)
-        .fromTo(q(".art__char"), { y: 110, autoAlpha: 0 }, { y: 0, autoAlpha: 1, duration: 1.5 }, 0.35)
-        .fromTo(q(".art__chip, .art__spark"), { scale: 0, autoAlpha: 0 }, { scale: 1, autoAlpha: 1, duration: 0.9, ease: "back.out(2)", stagger: 0.1 }, 0.95);
-      // `onPreloaderDone` also handles the case where hydration happens after the
-      // preloader already fired its event but before `data-boot` is removed.
-      const cancelBootWait = intro.paused() ? onPreloaderDone(() => intro.play()) : null;
-
-      // Idle motion: slow orbit, soft float on the chips, a little breathing on the character.
-      gsap.to(q(".art__ring-spin"), { rotation: 360, duration: 80, ease: "none", repeat: -1 });
-      gsap.to(q(".art__char"), { y: -5, duration: 2.4, ease: "sine.inOut", yoyo: true, repeat: -1, delay: 2.2 });
-      q(".art__chip").forEach((el, i) => gsap.to(el, { y: i % 2 ? 9 : -9, duration: 2.6 + i * 0.5, ease: "sine.inOut", yoyo: true, repeat: -1, delay: 2 + i * 0.3 }));
-      q(".art__spark").forEach((el, i) => gsap.to(el, { rotation: i % 2 ? -90 : 90, scale: 0.8, duration: 3 + i, ease: "sine.inOut", yoyo: true, repeat: -1, delay: 2 }));
-
       // Greeting roll.
-      const words = q(".hero__word");
-      gsap.set(words.slice(1), { yPercent: 110, opacity: 0 });
+      const greetings = q(".hero__word");
+      gsap.set(greetings.slice(1), { yPercent: 110, opacity: 0 });
       let g = 0;
       let greetCall: gsap.core.Tween;
       const roll = () => {
         greetCall?.kill();
-        const next = (g + 1) % words.length;
-        gsap.to(words[g], { yPercent: -110, duration: 0.9, ease: "expo.inOut", overwrite: true });
+        const next = (g + 1) % greetings.length;
+        gsap.to(greetings[g], { yPercent: -110, duration: 0.9, ease: "expo.inOut", overwrite: true });
         gsap.fromTo(
-          words[next],
+          greetings[next],
           { yPercent: 110, opacity: 0 },
           { yPercent: 0, opacity: 1, duration: 0.9, ease: "expo.inOut", overwrite: true }
         );
@@ -122,95 +183,93 @@ export default function HeroMotion({ initialProfile, initialWorks = [] }: Props)
       greetCall = gsap.delayedCall(2.8, roll);
       skip.current = ctx.add("skip", roll) as unknown as () => void;
 
-      // Depth parallax: each layer follows the pointer by a different amount.
-      const layers = [[".art__p1", -10], [".art__p2", 8], [".art__p3", 20]] as const;
-      const movers = layers.map(([sel, d]) => ({
+      // Depth: the letters and the character follow the pointer in opposite directions.
+      const movers = ([[".film__title-drift", -22], [".film__actor-drift", 12]] as const).map(([sel, d]) => ({
         d,
-        x: gsap.quickTo(q(sel)[0], "x", { duration: 1, ease: "power3.out" }),
-        y: gsap.quickTo(q(sel)[0], "y", { duration: 1, ease: "power3.out" }),
+        x: gsap.quickTo(q(sel)[0], "x", { duration: 1.2, ease: "power3.out" }),
+        y: gsap.quickTo(q(sel)[0], "y", { duration: 1.2, ease: "power3.out" }),
       }));
       const move = (e: PointerEvent) => {
         if (e.pointerType !== "mouse") return;
         const nx = e.clientX / window.innerWidth - 0.5;
         const ny = e.clientY / window.innerHeight - 0.5;
-        movers.forEach((m) => { m.x(nx * m.d); m.y(ny * m.d); });
+        movers.forEach((m) => { m.x(nx * m.d); m.y(ny * m.d * 0.5); });
       };
       window.addEventListener("pointermove", move);
-      return () => {
-        cancelBootWait?.();
-        gsap.killTweensOf(roll);
-        window.removeEventListener("pointermove", move);
-      };
+      return () => window.removeEventListener("pointermove", move);
     });
     return () => mm.revert();
   }, []);
 
   return (
-    <section ref={root} className="hero-wrap relative overflow-x-clip pt-28 sm:pt-36">
-      <div className="container-apple hero">
-        <div className="hero__copy">
-          <div data-in>
-            <button type="button" onClick={() => skip.current()} aria-label="Hello สวัสดี" className="greet hero__greet">
-              {GREETINGS.map((g) => (
-                <span key={g.text} lang={g.lang} aria-hidden="true" className="hero__word block whitespace-nowrap">{g.text}</span>
-              ))}
-            </button>
+    <section ref={root} className="hero-wrap film" data-no-reveal>
+      <div className="film__stage">
+        <div className="film__hero">
+          <div className="film__glow" aria-hidden="true" />
+
+          <div className="film__title-drift" aria-hidden="true">
+            <div className="film__title">
+              <span className="film__half film__half--l"><span className="film__rise"><L en="Gui" th="กี" /></span></span>
+              <span className="film__half film__half--r"><span className="film__rise"><L en="tar" th="ต้า" /></span></span>
+            </div>
           </div>
-          <h1 data-in>
-            <span className="hero__nick"><L en="Guitar" th="กีต้า" /></span>
-            <span className="hero__full">
-              <L
-                en={(profile.personal?.fullName?.[0] || "Phumitch Somsri").split("·")[0].trim()}
-                th={(profile.personal?.fullName?.[1] || "ภูมิทัศน์ สมศรี").split("·")[0].trim()}
-              />
-            </span>
-          </h1>
-          <div data-in>
-            <p className="mt-5 text-pretty text-[17px] text-fg-body">
-              <L en={profile.home?.tag1_en || enD.home.tag1} th={profile.home?.tag1_th || thD.home.tag1} />
-            </p>
-            <div className="hero__actions">
-              <a href="/portfolio" className="btn-primary">
-                <L en="See my work" th="ดูผลงาน" />
-                <ArrowUpRight size={16} weight="bold" />
-              </a>
-              <a href="/about" className="btn-ghost">
-                <L en="About me" th="เกี่ยวกับผม" />
-              </a>
+
+          <div className="film__actor" aria-hidden="true">
+            <div className="film__actor-drift">
+              <div className="film__actor-in">
+                <img
+                  src="/character.svg"
+                  alt=""
+                  width={461}
+                  height={1512}
+                  fetchPriority="high"
+                  className="film__char"
+                />
+                <canvas className="film__close-up" />
+              </div>
+            </div>
+          </div>
+
+          <div className="film__copy container-apple">
+            <div className="film__intro">
+              <button type="button" onClick={() => skip.current()} aria-label="Hello สวัสดี" className="greet film__greet">
+                {GREETINGS.map((g) => (
+                  <span key={g.text} lang={g.lang} aria-hidden="true" className="hero__word block whitespace-nowrap">{g.text}</span>
+                ))}
+              </button>
+              <h1 className="film__name">
+                <span className="sr-only"><L en="Guitar · " th="กีต้า · " /></span>
+                <L
+                  en={(profile.personal?.fullName?.[0] || "Phumitch Somsri").split("·")[0].trim()}
+                  th={(profile.personal?.fullName?.[1] || "ภูมิทัศน์ สมศรี").split("·")[0].trim()}
+                />
+              </h1>
+              <p className="film__tag">
+                <L en={profile.home?.tag1_en || enD.home.tag1} th={profile.home?.tag1_th || thD.home.tag1} />
+              </p>
+            </div>
+            <div className="film__side">
+              <HeroCrew partners={profile.partners} />
+              <div className="film__actions">
+                <a href="/portfolio" className="btn-primary">
+                  <L en="See my work" th="ดูผลงาน" />
+                  <ArrowUpRight size={16} weight="bold" />
+                </a>
+                <a href="/about" className="btn-ghost">
+                  <L en="About me" th="เกี่ยวกับผม" />
+                </a>
+              </div>
             </div>
           </div>
         </div>
 
-        <div className="art" aria-hidden="true">
-          <div className="art__p1">
-            <div className="art__ring"><div className="art__ring-spin" /></div>
-            <div className="art__disc" />
-          </div>
-          <span className="art__shadow" />
-          <div className="art__p2">
-            <img src="/phumitch-character.svg" alt="" width={1024} height={1536} className="art__char" decoding="async" />
-          </div>
-          <div className="art__p3">
-            <span className="art__chip" style={{ left: "0%", top: "24%" }}><i />Full-stack</span>
-            <span className="art__chip" style={{ right: "-2%", top: "42%" }}><i />Discord Bot</span>
-            <span className="art__chip" style={{ left: "3%", bottom: "24%" }}><i />Vibe Coding</span>
-            <svg className="art__spark" style={{ right: "12%", top: "6%", width: 34 }} viewBox="0 0 24 24"><path fill="#2740e8" d="M12 0c.8 7.2 4.8 11.2 12 12-7.2.8-11.2 4.8-12 12-.8-7.2-4.8-11.2-12-12C7.2 11.2 11.2 7.2 12 0Z" /></svg>
-            <svg className="art__spark" style={{ left: "14%", top: "8%", width: 20 }} viewBox="0 0 24 24"><path fill="none" stroke="#2740e8" strokeWidth="2" d="M12 1c.8 7.2 4.8 11.2 11 11-6.2.8-10.2 4.8-11 11-.8-6.2-4.8-10.2-11-11C7.2 12.2 11.2 8.2 12 1Z" /></svg>
-          </div>
+        <div className="film__ink" aria-hidden="true" />
+        <div className="film__say">
+          <p className="film__statement">
+            <Statement words={words.en} lang="en" />
+            <Statement words={words.th} lang="th" />
+          </p>
         </div>
-      </div>
-
-      <div data-in className="container-apple mt-12 flex flex-col items-center border-y border-line py-6">
-        <p className="text-[13px] text-fg-dim">
-          <L en={enD.home.agents} th={thD.home.agents} />
-        </p>
-        <LogoBlurRow
-          logos={profile.partners && profile.partners.length > 0 ? profile.partners : defaultPartners}
-          desktopCount={4}
-          mobileCount={2}
-          interval={2.8}
-          stagger={140}
-        />
       </div>
     </section>
   );

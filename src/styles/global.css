@@ -21,6 +21,11 @@
   --color-fg-dim: var(--text-dim);
   --color-accent: var(--accent);
   --color-accent-hover: var(--accent-hover);
+  --color-accent-soft: var(--accent-soft);
+  --color-danger: var(--danger);
+  --color-success: var(--success);
+  --color-warning: var(--warning);
+  --color-stage: var(--stage);
 
   --font-body: var(--ff-body);
   --font-mono: var(--ff-mono);
@@ -30,6 +35,30 @@
   --container-hero: 640px;
 
   --ease-apple: var(--ease);
+}
+
+/* The map above resolves on :root. Repeat it wherever a section sets its own theme
+   (black home scenes, nav over them) so utilities follow the nearest data-theme. */
+[data-theme] {
+  --color-bg: var(--bg);
+  --color-surface: var(--surface);
+  --color-surface-hover: var(--surface-hover);
+  --color-surface-muted: var(--surface-muted);
+  --color-mist: var(--mist);
+  --color-mist-strong: var(--mist-strong);
+  --color-line: var(--line);
+  --color-line-strong: var(--line-strong);
+  --color-fg: var(--text);
+  --color-fg-body: var(--text-body);
+  --color-fg-muted: var(--text-muted);
+  --color-fg-dim: var(--text-dim);
+  --color-accent: var(--accent);
+  --color-accent-hover: var(--accent-hover);
+  --color-accent-soft: var(--accent-soft);
+  --color-danger: var(--danger);
+  --color-success: var(--success);
+  --color-warning: var(--warning);
+  --color-stage: var(--stage);
 }
 
 @layer base {
@@ -52,7 +81,8 @@
     transition: background-color var(--dur) var(--ease), color var(--dur) var(--ease);
   }
 
-  :lang(th) {
+  /* On body, not on every element: big titles must be able to pass their own line-height down. */
+  html:lang(th) body {
     line-height: 1.75;
     word-break: keep-all;
     overflow-wrap: break-word;
@@ -269,7 +299,6 @@ header .btn-primary {
 
 /* ---- ZT sticker (avatar) ---- */
 .zt-icon { mix-blend-mode: normal; }
-html[data-theme="dark"] .zt-icon { mix-blend-mode: lighten; }
 
 /* ---- Theme toggle icon swap ---- */
 .theme-toggle .theme-icon { display: none; }
