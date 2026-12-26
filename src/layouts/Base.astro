@@ -23,9 +23,10 @@ interface Props {
   noindex?: boolean;
 }
 const {
-  title = "Phumitch Somsri · Guitar | Vibe Coding Full-stack",
-  description = "Expert in prompting AI to build production websites · Vibe Coding ◆ Full-stack · Zexta Studio",
-  ogImage = "/works/zexta.avif",
+  title = "กีต้า · ภูมิทัศน์ สมศรี | phumitch.space",
+  description = "พอร์ตของกีต้า ภูมิทัศน์ สมศรี สั่ง AI เขียนเว็บที่ใช้งานจริง ทำเว็บ Full-stack และบอท Discord",
+  /* Always JPEG: chat apps do not show AVIF previews. */
+  ogImage = "/og/share-home.jpg",
   ogImageAlt,
   ogImageWidth = 1200,
   ogImageHeight = 630,
@@ -66,6 +67,7 @@ const socialImageAlt = ogImageAlt ?? title;
     <meta property="og:type" content="website" />
     <meta property="og:url" content={canonicalUrl} />
     <meta property="og:image" content={ogImageUrl} />
+    <meta property="og:image:type" content="image/jpeg" />
     <meta property="og:image:width" content={String(ogImageWidth)} />
     <meta property="og:image:height" content={String(ogImageHeight)} />
     <meta property="og:image:alt" content={socialImageAlt} />
@@ -79,11 +81,12 @@ const socialImageAlt = ogImageAlt ?? title;
     <meta name="twitter:image" content={ogImageUrl} />
     <meta name="twitter:image:alt" content={socialImageAlt} />
 
-    <meta name="theme-color" content="#0a0b0e" media="(prefers-color-scheme: dark)" />
-    <meta name="theme-color" content="#fafafa" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#000000" media="(prefers-color-scheme: dark)" />
+    <meta name="theme-color" content="#f5f5f7" media="(prefers-color-scheme: light)" />
 
-    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
-    <link rel="icon" type="image/png" href="/favicon-96.png" />
+    <link rel="icon" type="image/png" sizes="96x96" href="/favicon-96.png?v=2" />
+    <link rel="icon" sizes="48x48" href="/favicon.ico?v=2" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
 
     <!-- Prefetch/DNS hints for the live data fetch on the portfolio page -->
     <link rel="dns-prefetch" href="https://bzdsqdorqpwjkdioopzk.supabase.co" />
@@ -102,7 +105,7 @@ const socialImageAlt = ogImageAlt ?? title;
         "name": "Phumitch Somsri",
         "alternateName": ["Guitar", "phumitchreal", "นายภูมิทัศน์ สมศรี"],
         "jobTitle": ["Full-stack Developer", "นักพัฒนาเว็บ Full-stack", "Graphic Designer"],
-        "birthDate": "1994-08-11",
+        "birthDate": "2008-08-11",
         "gender": "Male",
         "nationality": "Thai",
         "url": "https://phumitch.space/",

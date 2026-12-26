@@ -3,12 +3,14 @@ import Base from "../layouts/Base.astro";
 import SiteNav from "../components/SiteNav.astro";
 import BackHome from "../components/BackHome.astro";
 import { getProfile } from "../lib/portfolioData.ts";
+import { showsGirlfriend } from "../content/girlfriend.ts";
 
 const profile = await getProfile();
 const girlfriend = profile.girlfriend;
-const isVisible = girlfriend.isVisible !== false;
+const isVisible = showsGirlfriend(girlfriend);
 
 const bd = new Date(`${girlfriend.birthDate}T00:00:00`);
+const hasBirthday = !Number.isNaN(bd.getTime());
 const now = new Date();
 
 const ageAt = (from: Date, to: Date) => {
@@ -83,7 +85,7 @@ const sinceEn = since
   ? `${since.getDate()} ${MONTHS_EN[since.getMonth()]} ${since.getFullYear()}`
   : "";
 
-const initials = girlfriend.fullName.en
+const initials = (girlfriend.fullName.en || girlfriend.nickname.en || girlfriend.nickname.th || girlfriend.fullName.th)
   .split(/\s+/)
   .map((part) => part[0])
   .join("")
@@ -121,14 +123,13 @@ const facts = [
     value: `${sign.th} · ปี${zodiacTh[zodiacIndex]}`,
     valueEn: `${sign.en} · Year of the ${zodiacEn[zodiacIndex]}`,
   },
-];
+].filter((fact, i) => ([2, 3, 5].includes(i) ? hasBirthday : fact.value || fact.valueEn));
 ---
 
+{/* Nothing about her in the metadata: links to this page preview as the site itself. */}
 <Base
-  title={isVisible ? "แฟนของผม · My girlfriend | phumitch.space" : "หน้านี้ถูกปิดอยู่ | phumitch.space"}
-  description={isVisible ? "หน้าเล็ก ๆ สำหรับคนสำคัญ — a little page about my girlfriend." : "หน้านี้ถูกปิดอยู่ — this page is private."}
-  ogImage={isVisible ? "/og/mygirlfirends.jpg" : "/og/home-v2.jpg"}
-  ogImageAlt={isVisible ? "แฟนของผม · My girlfriend — phumitch.space" : "phumitch.space"}
+  title="phumitch.space"
+  description="หน้าส่วนตัวของ phumitch.space"
   noindex
 >
   <div class="relative flex min-h-screen flex-col overflow-x-clip text-fg-body">
@@ -145,9 +146,9 @@ const facts = [
           </p>
 
           <h1 class="mt-4 text-[clamp(2.6rem,8vw,4.6rem)] font-semibold leading-[1.02] tracking-[-0.04em] text-fg">
-            <span data-lang="th" data-gf="name-th">{girlfriend.fullName.th}</span>
-            <span data-lang="en" data-gf="name-en">{girlfriend.fullName.en}</span>
-            <span class="mt-2 block text-[0.42em] font-medium tracking-[-0.02em] text-fg-muted">
+            <span data-lang="th" data-gf="name-th">{girlfriend.fullName.th || girlfriend.nickname.th}</span>
+            <span data-lang="en" data-gf="name-en">{girlfriend.fullName.en || girlfriend.nickname.en}</span>
+            <span hidden={!(girlfriend.fullName.th || girlfriend.fullName.en) || !(girlfriend.nickname.th || girlfriend.nickname.en)} class="mt-2 block text-[0.42em] [&[hidden]]:hidden font-medium tracking-[-0.02em] text-fg-muted">
               <span data-lang="th" data-gf="nick-th">เรียกสั้น ๆ ว่า “{girlfriend.nickname.th}”</span>
               <span data-lang="en" data-gf="nick-en">Known as “{girlfriend.nickname.en}”</span>
             </span>
@@ -158,6 +159,7 @@ const facts = [
             <span data-lang="en" data-gf="bio-en">{girlfriend.bio.en}</span>
           </p>
 
+          {hasBirthday && (
           <div class="mt-8 flex flex-wrap gap-2.5">
             <span class="gf-chip">
               <span class="gf-chip__k" data-lang="th">อายุ</span>
@@ -178,6 +180,7 @@ const facts = [
               </span>
             </span>
           </div>
+          )}
         </div>
 
         <!-- Portrait / monogram -->
@@ -249,6 +252,7 @@ const facts = [
       </section>
 
       <!-- ── Next birthday ────────────────────────────────────────────── -->
+      {hasBirthday && (
       <section class="mt-4" data-reveal data-birth-date={girlfriend.birthDate}>
         <div class="gf-countdown">
           <div>
@@ -274,6 +278,7 @@ const facts = [
           </div>
         </div>
       </section>
+      )}
 
       {/* ── Likes ────────────────────────────────────────────────────── */}
       {girlfriend.likes.length > 0 && (

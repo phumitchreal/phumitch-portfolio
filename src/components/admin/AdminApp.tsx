@@ -34,7 +34,7 @@ import {
 import { supabase } from "../../db/supabase.js";
 import { assertSaved, authMessage } from "../../lib/adminAuth.ts";
 import { defaultProfile, defaultPartners, mergeGirlfriend, type DBProfile, type DBPartner } from "../../lib/portfolioData.ts";
-import { type GirlfriendProfile } from "../../content/girlfriend.ts";
+import { emptyGirlfriend, type GirlfriendProfile } from "../../content/girlfriend.ts";
 import { compressAndReadFile } from "../../lib/imageUpload.ts";
 import ThemeToggle from "../ThemeToggle.tsx";
 import PartnerPreview from "./PartnerPreview.tsx";
@@ -95,6 +95,8 @@ export default function AdminApp() {
   // Delete Confirmation Modal
   const [deleteConfirmTarget, setDeleteConfirmTarget] = useState<{ id: string; title: string } | null>(null);
 
+  const [clearGirlfriendOpen, setClearGirlfriendOpen] = useState(false);
+
   // Profile State
   const [profile, setProfile] = useState<DBProfile>(defaultProfile);
   const [profileLoaded, setProfileLoaded] = useState(false);
@@ -136,7 +138,7 @@ export default function AdminApp() {
 
   // Lock body scroll and pause Lenis smooth scroll while any modal is open
   useEffect(() => {
-    const isModalOpen = Boolean(editingProject || deleteConfirmTarget);
+    const isModalOpen = Boolean(editingProject || deleteConfirmTarget || clearGirlfriendOpen);
     const html = document.documentElement;
     const body = document.body;
 
@@ -163,18 +165,19 @@ export default function AdminApp() {
       html.style.overflow = "";
       body.style.overflow = "";
     }
-  }, [editingProject, deleteConfirmTarget]);
+  }, [editingProject, deleteConfirmTarget, clearGirlfriendOpen]);
 
   useEffect(() => {
-    if (!editingProject && !deleteConfirmTarget) return;
+    if (!editingProject && !deleteConfirmTarget && !clearGirlfriendOpen) return;
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== "Escape") return;
-      if (deleteConfirmTarget) setDeleteConfirmTarget(null);
+      if (clearGirlfriendOpen) setClearGirlfriendOpen(false);
+      else if (deleteConfirmTarget) setDeleteConfirmTarget(null);
       else setEditingProject(null);
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [editingProject, deleteConfirmTarget]);
+  }, [editingProject, deleteConfirmTarget, clearGirlfriendOpen]);
 
   const loadProjects = async () => {
     setProjectsLoading(true);
@@ -387,7 +390,7 @@ export default function AdminApp() {
       monogram: "",
       cover_url: "/works/zexta.avif",
       featured: false,
-      sort_order: projects.length,
+      sort_order: Math.max(-1, ...projects.map((p) => p.sort_order ?? 0)) + 1,
     });
   };
 
@@ -476,18 +479,19 @@ export default function AdminApp() {
     const targetIndex = direction === "up" ? index - 1 : index + 1;
     if (targetIndex < 0 || targetIndex >= projects.length) return;
 
-    const newProjects = [...projects];
-    const temp = newProjects[index];
-    newProjects[index] = newProjects[targetIndex];
-    newProjects[targetIndex] = temp;
+    const moved = [...projects];
+    [moved[index], moved[targetIndex]] = [moved[targetIndex], moved[index]];
+    // Number the whole list again: older rows can share a number, and swapping two would not fix that.
+    const changed = moved.map((p, i) => ({ id: p.id, sort_order: i })).filter((p, i) => moved[i].sort_order !== p.sort_order);
 
-    setProjects(newProjects);
+    setProjects(moved.map((p, i) => ({ ...p, sort_order: i })));
 
     try {
-      const saved = await Promise.all([
-        supabase.from("portfolio_projects").update({ sort_order: index }).eq("id", newProjects[index].id).select("id"),
-        supabase.from("portfolio_projects").update({ sort_order: targetIndex }).eq("id", newProjects[targetIndex].id).select("id"),
-      ]);
+      const saved = await Promise.all(
+        changed.map(({ id, sort_order }) =>
+          supabase.from("portfolio_projects").update({ sort_order }).eq("id", id).select("id")
+        )
+      );
       saved.forEach(assertSaved);
       showToast("ปรับลำดับผลงานแล้ว", "success");
     } catch (err: any) {
@@ -513,28 +517,40 @@ export default function AdminApp() {
 
   const girlfriendVisible = profile.girlfriend.isVisible !== false;
 
-  const handleSaveProfile = async (e?: React.FormEvent) => {
-    if (e) e.preventDefault();
+  const saveProfile = async (next: DBProfile, done: string): Promise<boolean> => {
     if (!profileLoaded) {
       // The form still holds the built-in defaults: saving would overwrite the real data.
       showToast("ยังโหลดข้อมูลเดิมไม่สำเร็จ รีเฟรชหน้าก่อนบันทึก", "error");
-      return;
+      return false;
     }
     setSavingProfile(true);
     try {
       assertSaved(
         await supabase
           .from("portfolio_profile")
-          .upsert({ id: "main", data: profile, updated_at: new Date().toISOString() })
+          .upsert({ id: "main", data: next, updated_at: new Date().toISOString() })
           .select("id")
       );
       setProfileHasChanges(false);
-      showToast("บันทึกข้อมูลส่วนตัวเรียบร้อยแล้ว!", "success");
+      showToast(done, "success");
+      return true;
     } catch (err: any) {
       showToast(err.message || "เกิดข้อผิดพลาดในการบันทึก", "error");
+      return false;
     } finally {
       setSavingProfile(false);
     }
+  };
+
+  const handleSaveProfile = (e: React.FormEvent) => {
+    e.preventDefault();
+    void saveProfile(profile, "บันทึกข้อมูลส่วนตัวเรียบร้อยแล้ว!");
+  };
+
+  const handleClearGirlfriend = async () => {
+    const next = { ...profile, girlfriend: { ...emptyGirlfriend, isVisible: profile.girlfriend.isVisible } };
+    setClearGirlfriendOpen(false);
+    if (await saveProfile(next, "ล้างข้อมูลแฟนแล้ว")) setProfile(next);
   };
 
   const handleChangePassword = async (e: React.FormEvent) => {
@@ -570,6 +586,24 @@ export default function AdminApp() {
     if (others.error) showToast("เปลี่ยนรหัสผ่านแล้ว แต่เครื่องอื่นอาจยังค้างอยู่ในระบบ", "error");
     else showToast("เปลี่ยนรหัสผ่านแล้ว เครื่องอื่นออกจากระบบทั้งหมด", "success");
   };
+
+  const confirmDialog = deleteConfirmTarget
+    ? {
+        title: "ยืนยันการลบผลงาน?",
+        body: `ลบผลงาน "${deleteConfirmTarget.title}" ออกจากฐานข้อมูล ย้อนกลับไม่ได้`,
+        action: "ลบผลงาน",
+        confirm: handleConfirmDelete,
+        cancel: () => setDeleteConfirmTarget(null),
+      }
+    : clearGirlfriendOpen
+      ? {
+          title: "ล้างข้อมูลแฟนทั้งหมด?",
+          body: `ลบออกจากฐานข้อมูลทันที ย้อนกลับไม่ได้${profileHasChanges ? " การแก้ไขอื่นที่ยังไม่ได้บันทึกจะถูกบันทึกไปด้วย" : ""}`,
+          action: "ล้างข้อมูล",
+          confirm: handleClearGirlfriend,
+          cancel: () => setClearGirlfriendOpen(false),
+        }
+      : null;
 
   const currentTab = tabs.find((tab) => tab.id === activeTab) ?? tabs[0];
   const partnerList = profile.partners && profile.partners.length > 0 ? profile.partners : defaultPartners;
@@ -1898,7 +1932,7 @@ export default function AdminApp() {
                         type="text"
                         placeholder="https://... หรือ /girlfriend.avif"
                         value={profile.girlfriend.photo || ""}
-                        onChange={(e) => updateGirlfriend({ photo: e.target.value || undefined })}
+                        onChange={(e) => updateGirlfriend({ photo: e.target.value })}
                         className="adm-input"
                       />
                     </label>
@@ -1967,7 +2001,7 @@ export default function AdminApp() {
                     <input
                       type="date"
                       value={profile.girlfriend.togetherSince || ""}
-                      onChange={(e) => updateGirlfriend({ togetherSince: e.target.value || undefined })}
+                      onChange={(e) => updateGirlfriend({ togetherSince: e.target.value })}
                       className="adm-input"
                     />
                   </label>
@@ -2065,6 +2099,24 @@ export default function AdminApp() {
                     </div>
                   ))}
                 </div>
+              </div>
+
+              <div className="adm-card flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+                <div>
+                  <h3 className="text-fg">ล้างข้อมูลแฟน</h3>
+                  <p className="mt-1 text-[15px] text-fg-muted">
+                    ลบชื่อ รูป วันเกิด และข้อความทั้งหมด หน้าเว็บจะซ่อนให้เอง กรอกใหม่ได้ทุกเมื่อ
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  disabled={savingProfile}
+                  onClick={() => setClearGirlfriendOpen(true)}
+                  className="inline-flex shrink-0 cursor-pointer items-center justify-center gap-2 rounded-full bg-danger/10 px-5 py-2.5 text-[15px] font-semibold text-danger"
+                >
+                  <Trash size={16} />
+                  ล้างข้อมูล
+                </button>
               </div>
 
               <SaveBar dirty={profileHasChanges} saving={savingProfile} label="บันทึกข้อมูลแฟน" />
@@ -2894,7 +2946,7 @@ export default function AdminApp() {
 
     {/* CUSTOM DELETE CONFIRMATION DIALOG */}
     <AnimatePresence>
-      {deleteConfirmTarget && (
+      {confirmDialog && (
         <div
           data-lenis-prevent
           className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm"
@@ -2912,24 +2964,24 @@ export default function AdminApp() {
               <div className="flex size-12 items-center justify-center rounded-2xl bg-danger/10 text-danger">
                 <Trash size={24} weight="bold" />
               </div>
-              <h3 className="mt-4 text-[17px] font-semibold text-fg">ยืนยันการลบผลงาน?</h3>
+              <h3 className="mt-4 text-[17px] font-semibold text-fg">{confirmDialog.title}</h3>
               <p className="mt-1.5 text-[15px] leading-relaxed text-fg-muted">
-                คุณแน่ใจหรือไม่ว่าต้องการลบผลงาน <strong>"{deleteConfirmTarget.title}"</strong> ออกจากฐานข้อมูล? การกระทำนี้ไม่สามารถย้อนกลับได้
+                {confirmDialog.body}
               </p>
               <div className="mt-6 flex flex-col-reverse sm:flex-row sm:justify-end gap-2">
                 <button
                   type="button"
-                  onClick={() => setDeleteConfirmTarget(null)}
+                  onClick={confirmDialog.cancel}
                   className="w-full sm:w-auto cursor-pointer rounded-xl px-4 py-2 text-[13px] font-medium text-fg-muted hover:bg-mist text-center"
                 >
                   ยกเลิก
                 </button>
                 <button
                   type="button"
-                  onClick={handleConfirmDelete}
+                  onClick={confirmDialog.confirm}
                   className="w-full sm:w-auto cursor-pointer rounded-xl bg-danger px-4 py-2 text-[13px] font-medium text-bg shadow-md shadow-danger/20 transition-all hover:bg-danger text-center"
                 >
-                  ลบผลงาน
+                  {confirmDialog.action}
                 </button>
               </div>
             </motion.div>

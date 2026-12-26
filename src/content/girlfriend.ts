@@ -47,3 +47,23 @@ export const girlfriend: GirlfriendProfile = {
   togetherSince: "2023-02-14",
   // photo: "/girlfriend.avif",
 };
+
+/** What "clear" in the admin saves. Empty strings, not missing keys: a missing key falls back to the sample above. */
+export const emptyGirlfriend: GirlfriendProfile = {
+  isPlaceholder: false,
+  isVisible: true,
+  fullName: { th: "", en: "" },
+  nickname: { th: "", en: "" },
+  birthDate: "",
+  hometown: { th: "", en: "" },
+  bio: { th: "", en: "" },
+  likes: [],
+  photo: "",
+  togetherSince: "",
+};
+
+/** Whether the site should show her at all: switched on, and there is a name to show. */
+export function showsGirlfriend(g: GirlfriendProfile): boolean {
+  const named = [g.fullName.th, g.fullName.en, g.nickname.th, g.nickname.en].some((name) => name.trim());
+  return g.isVisible !== false && named;
+}

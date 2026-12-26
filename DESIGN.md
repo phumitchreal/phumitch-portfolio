@@ -84,6 +84,10 @@ Motion tokens: `--ease`, `--ease-soft`, `--dur-fast`, `--dur`, `--dur-slow`.
 
 ---
 
+**Share previews:** each public page passes its own `ogImage` from `public/og/share-*.jpg` (1200×630 JPEG; chat apps
+do not show AVIF). Use a new file name when an image changes, because apps cache by URL. `/mygirlfirends` keeps all
+personal details out of its metadata, and React islands get the profile through `withoutGirlfriend()`.
+
 ## 4. Component Inventory
 
 | Component | Role |

@@ -8,7 +8,7 @@ interface Props {
 
 const { girlfriend } = Astro.props;
 
-const initials = girlfriend.fullName.en
+const initials = (girlfriend.fullName.en || girlfriend.nickname.en || girlfriend.nickname.th || girlfriend.fullName.th)
   .split(/\s+/)
   .filter(Boolean)
   .map((part) => part[0])

@@ -4,16 +4,16 @@ import SiteNav from "../components/SiteNav.astro";
 import AboutPage from "../components/AboutPage.tsx";
 import BackHome from "../components/BackHome.astro";
 import Footer from "../components/Footer.astro";
-import { getProfile } from "../lib/portfolioData.ts";
+import { getProfile, withoutGirlfriend } from "../lib/portfolioData.ts";
 
-const profile = await getProfile();
+const profile = withoutGirlfriend(await getProfile());
 ---
 
 <Base
-  title="About · Guitar | phumitch.space"
-  description="About Phumitch Somsri (Guitar) — Full-stack developer, expert in prompting AI to build production websites."
+  title="เกี่ยวกับกีต้า · ภูมิทัศน์ สมศรี | phumitch.space"
+  description="รู้จักกีต้า ภูมิทัศน์ สมศรี นักพัฒนา Full-stack จากนครปฐม ทำอะไร ใช้เครื่องมืออะไร และติดต่อได้ทางไหน"
   keywords="About, Phumitch Somsri, Guitar, Zexta Studio, Full-stack, AI Tooling, Expat"
-  ogImage="/about-photo.avif"
+  ogImage="/og/share-about.jpg"
 >
   <div class="relative flex min-h-screen flex-col text-fg-body">
     <SiteNav />

@@ -1,6 +1,6 @@
 import { supabase } from "../db/supabase.js";
 import { works as defaultWorks, type WorkCategory } from "../content/work.ts";
-import { girlfriend as defaultGirlfriend, type GirlfriendProfile } from "../content/girlfriend.ts";
+import { emptyGirlfriend, girlfriend as defaultGirlfriend, type GirlfriendProfile } from "../content/girlfriend.ts";
 import { dicts } from "../i18n.ts";
 
 export type DBPartner = {
@@ -221,4 +221,9 @@ export async function getProfile(): Promise<DBProfile> {
   } catch {
     return defaultProfile;
   }
+}
+
+/** Profile for React islands. Their props are printed in the page source, so her details stay out. */
+export function withoutGirlfriend(profile: DBProfile): DBProfile {
+  return { ...profile, girlfriend: emptyGirlfriend };
 }
