@@ -55,7 +55,6 @@ const en = {
   toolkit: { languages: "Languages", frameworks: "Frameworks", tools: "Tools" },
   work: {
     featured: "Featured",
-    moreProjects: "More projects",
     filterAll: "All",
     filterBot: "Bot",
     filterWebsite: "Website",
@@ -109,7 +108,6 @@ const th: typeof en = {
   toolkit: { languages: "ภาษา", frameworks: "เฟรมเวิร์ก", tools: "เครื่องมือ" },
   work: {
     featured: "เด่น",
-    moreProjects: "โปรเจกต์เพิ่มเติม",
     filterAll: "ทั้งหมด",
     filterBot: "บอท",
     filterWebsite: "เว็บไซต์",

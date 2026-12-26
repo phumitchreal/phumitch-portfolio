@@ -89,7 +89,7 @@ All copy/links from `https://phumitch.space/` snapshot:
 
 - Name: นายภูมิทัศน์ สมศรี / กีต้า / 11 ส.ค. 2008 / นครปฐม / โสด / ปวช.
 - Tagline: `ผู้เชี่ยวชาญด้านการสั่ง AI เขียนเว็บ — Vibe Coding ◆ Full-stack`
-- Links: `github.com/phumitchreal`, `instagram.com/null_phumitch`, `discord.com/users/919878532228841532`, `zexta.xyz`
+- Links: `github.com/phumitchreal`, `instagram.com/null_phumitch`, `discord.com/users/919878532228841532`
 - Skills: `Cursor Claude Copilot OpenCode Antigravity | TypeScript JavaScript Python | Next.js React Astro Tailwind Node.js | DirectAdmin`
 
 ## Documentation

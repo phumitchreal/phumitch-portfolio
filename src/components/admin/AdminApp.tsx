@@ -44,7 +44,6 @@ import SaveBar from "./SaveBar.tsx";
 const OLD_SESSION_KEY = "phumitch_admin_session";
 
 const AVAILABLE_COVERS = [
-  { label: "Zexta Studio", url: "/works/zexta.avif" },
   { label: "Fuyuri TR", url: "/works/fuyuri.avif" },
   { label: "Aven Labs", url: "/works/aven-labs.avif" },
   { label: "FiguraTH", url: "/works/figurath.avif" },
@@ -388,7 +387,7 @@ export default function AdminApp() {
       role_en: "Design + Build",
       role_th: "ออกแบบและพัฒนา",
       monogram: "",
-      cover_url: "/works/zexta.avif",
+      cover_url: "/works/phumitch.avif",
       featured: false,
       sort_order: Math.max(-1, ...projects.map((p) => p.sort_order ?? 0)) + 1,
     });
@@ -2217,7 +2216,7 @@ export default function AdminApp() {
                               type="text"
                               value={partner.name}
                               onChange={(e) => handleUpdatePartner(index, { name: e.target.value })}
-                              placeholder="เช่น Zexta Studio"
+                              placeholder="เช่น Fuyuri TR"
                               className="adm-input"
                               required
                             />
@@ -2555,7 +2554,7 @@ export default function AdminApp() {
                         required
                         value={editingProject.title}
                         onChange={(e) => setEditingProject({ ...editingProject, title: e.target.value })}
-                        placeholder="เช่น Zexta Studio"
+                        placeholder="เช่น Fuyuri TR"
                         className="adm-input"
                       />
                     </label>
@@ -2642,7 +2641,7 @@ export default function AdminApp() {
                         type="text"
                         value={editingProject.cover_url || ""}
                         onChange={(e) => setEditingProject({ ...editingProject, cover_url: e.target.value })}
-                        placeholder="หรือใส่ลิงก์ /works/zexta.avif"
+                        placeholder="หรือใส่ลิงก์ /works/fuyuri.avif"
                         className="adm-input flex-1"
                       />
                     </div>

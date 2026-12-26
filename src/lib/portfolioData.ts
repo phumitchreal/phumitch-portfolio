@@ -58,13 +58,6 @@ export type DBProfile = {
 
 export const defaultPartners: DBPartner[] = [
   {
-    name: "Zexta Studio",
-    href: "https://zexta.xyz/",
-    image: "/partners/zexta-black.avif",
-    imageDark: "/partners/zexta-white.avif",
-    monogram: "Zx",
-  },
-  {
     name: "Fuyuri TR",
     href: "https://fuyuri.net/",
     image: "/partners/fuyuri-black.avif",

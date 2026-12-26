@@ -53,21 +53,6 @@ insert into public.portfolio_projects (
 )
 select * from (values
 (
-  'Zexta Studio',
-  'Discord Bot and website studio · designed for real use, scalable and maintainable',
-  'Discord Bot และสตูดิโอเว็บไซต์ · ออกแบบเพื่อใช้งานจริง มั่นคงและดูแลง่าย',
-  'https://zexta.xyz/',
-  array['Discord Bot', 'Website', 'Full-stack'],
-  array['bot', 'website'],
-  '2024',
-  'Studio · Full-stack',
-  'สตูดิโอ · Full-stack',
-  'Zx',
-  '/works/zexta.jpg',
-  true,
-  0
-),
-(
   'Fuyuri TR',
   'Full-service dev team site · services, VPS hosting, Discord server setup and smart classroom',
   'เว็บทีมพัฒนาครบวงจร · บริการออกแบบระบบ, VPS Hosting, เซ็ตอัปเซิร์ฟเวอร์ Discord และห้องเรียนสมาร์ท',

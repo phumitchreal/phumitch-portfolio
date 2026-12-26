@@ -230,14 +230,6 @@ export default function WorkGridShowcase({ initialWorks }: Props) {
         </p>
       )}
 
-      <a href="https://zexta.xyz" target="_blank" rel="noopener" className="pf-more">
-        <span>
-          <L en={dicts.en.work.moreProjects} th={dicts.th.work.moreProjects} />
-          <small>zexta.xyz</small>
-        </span>
-        <ArrowUpRight size={32} />
-      </a>
-
       {preview && (
         <ImageLightbox
           src={getProjectCover(preview) || ""}

@@ -74,9 +74,6 @@ div.pf-card { cursor: default; }
 .lid__screen { aspect-ratio: 16 / 10; overflow: hidden; border-radius: 16px 16px 0 0; background: var(--mist-strong); }
 .pf-item:first-child .lid__screen { aspect-ratio: 16 / 9; }
 .lid__screen img { width: 100%; height: 100%; object-fit: cover; object-position: top; }
-.pf-more { margin-top: 1.25rem; display: flex; align-items: center; justify-content: space-between; gap: 1rem; padding: clamp(1.75rem, 4vw, 3rem); border-radius: clamp(24px, 3vw, 40px); background: var(--surface); font-size: clamp(1.5rem, 4vw, 2.75rem); font-weight: 800; line-height: 1.3; color: var(--text); transition: color var(--dur-fast) var(--ease); }
-.pf-more small { display: block; font-size: 1rem; font-weight: 400; color: var(--text-muted); }
-.pf-more:hover { color: var(--accent); }
 @media (max-width: 767px) { .pf-grid { grid-template-columns: 1fr; } }
 @media (prefers-reduced-motion: no-preference) {
   html.js .lid__screen { transform-origin: 50% 100%; transform: rotateX(calc((1 - var(--open, 1)) * -62deg)) scale(calc(0.9 + var(--open, 1) * 0.1)); }

@@ -1,5 +1,4 @@
 ---
-import { ArrowRightIcon as ArrowRight } from "@phosphor-icons/react";
 import WorkTile from "./WorkTile.astro";
 import { getProjects } from "../lib/portfolioData.ts";
 import { dicts } from "../i18n.ts";
@@ -47,23 +46,6 @@ const filters = [
     }
   </div>
 
-  <a
-    href="https://zexta.xyz"
-    target="_blank"
-    rel="noopener"
-    class="group mt-8 flex items-center justify-between gap-4 rounded-[24px] bg-mist px-6 py-5 transition-colors duration-300 hover:bg-mist-strong sm:px-8 sm:py-6"
-  >
-    <div>
-      <p class="text-[16px] font-semibold tracking-[-0.015em] text-fg">
-        <span data-lang="en">{en.moreProjects}</span>
-        <span data-lang="th">{th.moreProjects}</span>
-      </p>
-      <p class="mt-0.5 text-[13px] text-fg-muted">zexta.xyz</p>
-    </div>
-    <span class="grid size-9 place-items-center rounded-full bg-surface text-fg shadow-[var(--shadow-card)] transition-transform duration-300 group-hover:translate-x-1">
-      <ArrowRight size={16} weight="bold" />
-    </span>
-  </a>
 </section>
 
 <script is:inline data-astro-rerun>

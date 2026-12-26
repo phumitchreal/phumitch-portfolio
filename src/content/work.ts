@@ -18,20 +18,6 @@ export type Work = {
 
 export const works: Work[] = [
   {
-    title: "Zexta Studio",
-    desc: "Discord Bot and website studio · designed for real use, scalable and maintainable",
-    descTh: "Discord Bot และสตูดิโอเว็บไซต์ · ออกแบบเพื่อใช้งานจริง มั่นคงและดูแลง่าย",
-    href: "https://zexta.xyz/",
-    tags: ["Discord Bot", "Website", "Full-stack"],
-    categories: ["bot", "website"],
-    year: "2024",
-    role: "Studio · Full-stack",
-    roleTh: "สตูดิโอ · Full-stack",
-    monogram: "Zx",
-    cover: "/works/zexta.avif",
-    featured: true,
-  },
-  {
     title: "Fuyuri TR",
     desc: "Full-service dev team site · services, VPS hosting, Discord server setup and smart classroom",
     descTh: "เว็บทีมพัฒนาครบวงจร · บริการออกแบบระบบ, VPS Hosting, เซ็ตอัปเซิร์ฟเวอร์ Discord และห้องเรียนสมาร์ท",
@@ -117,6 +103,6 @@ export const works: Work[] = [
     role: "Illustrator",
     roleTh: "นักวาดภาพประกอบ",
     monogram: "Lk",
-    cover: "/works/zexta.avif",
+    cover: "/works/phumitch.avif",
   },
 ];

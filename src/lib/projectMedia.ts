@@ -23,7 +23,6 @@ const VARIANT_NAMES = new Set([
   "aven-labs",
   "figurath",
   "fuyuri",
-  "zexta",
   "studio-lol",
   "phumitch",
 ]);
