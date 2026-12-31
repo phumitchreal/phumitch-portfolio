@@ -50,7 +50,7 @@ export default function LyricsBackdrop({ playing, line }: { playing: boolean; li
     <div className="lyrics-bg" data-around={host.matches(".film__hero") ? "" : undefined} aria-hidden="true">
       <AnimatePresence>
         {playing && line && (
-          <motion.p key={line} style={size} initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.5, ease: EASE }}>
+          <motion.p key={line} style={size} initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0, transition: { duration: 0.18 } }} transition={{ duration: 0.45, delay: 0.14, ease: EASE }}>
             {/* Slides in fast, then keeps drifting until the next line. */}
             <motion.span initial={{ x: "5vw" }} animate={{ x: ["5vw", "0vw", "-1.5vw"] }} transition={{ duration: 5, times: [0, 0.14, 1], ease: [EASE, "linear"] }}>{left} </motion.span>
             <motion.span initial={{ x: "9vw" }} animate={{ x: ["9vw", "0vw", "-1.5vw"] }} transition={{ duration: 5, times: [0, 0.18, 1], ease: [EASE, "linear"] }}>{right}</motion.span>

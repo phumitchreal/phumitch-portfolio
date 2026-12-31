@@ -1,10 +1,9 @@
-import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
+import { AnimatePresence, motion, useDragControls, useReducedMotion } from "framer-motion";
 import { PauseIcon as Pause, PlayIcon as Play } from "@phosphor-icons/react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { song } from "../content/song.ts";
 import { lineAt, parseLyrics } from "../lib/lyrics.ts";
-import { EASE } from "../lib/motion.ts";
 import { playSong, songAudio } from "../lib/songAudio.ts";
 import { applyVolume, DEFAULT_VOLUME, savedVolume } from "../lib/volume.ts";
 import LyricsBackdrop from "./LyricsBackdrop.tsx";
@@ -24,6 +23,12 @@ function embedFor(link?: string): string | null {
   return null;
 }
 
+/** The card's own size; song.css gives it the same width. */
+const CARD = { width: 380, height: 640, radius: 28 };
+/** Apple-like spring: quick away, a small overshoot, no wobble. */
+const SPRING = { type: "spring", duration: 0.62, bounce: 0.24 } as const;
+const SPRING_BACK = { type: "spring", duration: 0.42, bounce: 0 } as const;
+
 export default function NavSong({ variant = "desktop" }: { variant?: "desktop" | "mobile" }) {
   const reduced = useReducedMotion() === true;
   const [open, setOpen] = useState(false);
@@ -33,6 +38,9 @@ export default function NavSong({ variant = "desktop" }: { variant?: "desktop" |
   const [volume, setVolume] = useState(DEFAULT_VOLUME);
   const wrap = useRef<HTMLDivElement>(null);
   const sheet = useRef<HTMLDivElement>(null);
+  const grab = useDragControls();
+  /** The pill's outline inside the card, which is where the card grows from and shrinks back to. */
+  const [shape, setShape] = useState({ height: CARD.height, pill: "" });
   const loudness = useRef(DEFAULT_VOLUME);
 
   const lines = useMemo(() => parseLyrics(song), []);
@@ -106,14 +114,24 @@ export default function NavSong({ variant = "desktop" }: { variant?: "desktop" |
     if (el.paused) playSong();
   };
 
+  const show = () => {
+    const pill = wrap.current?.getBoundingClientRect();
+    if (desktop && pill) {
+      const height = Math.min(CARD.height, window.innerHeight - pill.top - 24);
+      setShape({ height, pill: `inset(0px 0px ${height - pill.height}px ${CARD.width - pill.width}px round ${pill.height / 2}px)` });
+    }
+    setOpen(true);
+  };
+
   /** The pill opens the player and starts the song; while the player is up it plays and pauses. */
   const press = () => {
     if (!hasAudio) {
-      setOpen(!open);
+      if (open) setOpen(false);
+      else show();
       return;
     }
     if (!open) {
-      setOpen(true);
+      show();
       if (playing) return;
     }
     toggle();
@@ -123,6 +141,7 @@ export default function NavSong({ variant = "desktop" }: { variant?: "desktop" |
     <SongPlayer
       lines={lines} current={current} playing={playing} time={time} duration={duration} volume={volume} embedSrc={embedSrc}
       onToggle={toggle} onSeek={seek} onVolume={changeVolume} onMute={() => changeVolume(volume > 0 ? 0 : loudness.current || DEFAULT_VOLUME)} onClose={() => setOpen(false)}
+      onGrab={desktop ? undefined : (e) => grab.start(e)}
     />
   );
   const Icon = active ? Pause : Play;
@@ -153,10 +172,15 @@ export default function NavSong({ variant = "desktop" }: { variant?: "desktop" |
           {open && (
             <motion.div
               ref={sheet} role="dialog" aria-label={song.title} className="song-pop"
-              initial={reduced ? false : { opacity: 0, y: -10, scale: 0.94 }} animate={{ opacity: 1, y: 0, scale: 1 }}
-              exit={{ opacity: 0, y: -8, scale: 0.96, transition: { duration: 0.18 } }} transition={{ duration: 0.45, ease: EASE }}
+              style={{ height: shape.height }} exit={{ opacity: 0, transition: { duration: reduced ? 0 : 0.12, delay: reduced ? 0 : 0.3 } }}
             >
-              {player}
+              <motion.span className="song-pop__shadow" aria-hidden="true" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0, transition: { duration: 0.1 } }} transition={{ duration: 0.5, delay: 0.2 }} />
+              <motion.div
+                className="song-pop__card" initial={reduced ? false : { clipPath: shape.pill }} animate={{ clipPath: `inset(0px 0px 0px 0px round ${CARD.radius}px)` }}
+                exit={reduced ? undefined : { clipPath: shape.pill, transition: SPRING_BACK }} transition={SPRING}
+              >
+                {player}
+              </motion.div>
             </motion.div>
           )}
         </AnimatePresence>
@@ -165,7 +189,10 @@ export default function NavSong({ variant = "desktop" }: { variant?: "desktop" |
           {open && (
             <motion.div
               ref={sheet} role="dialog" aria-modal="true" aria-label={song.title} className="song-sheet"
-              initial={reduced ? false : { y: "100%" }} animate={{ y: 0 }} exit={reduced ? { opacity: 0 } : { y: "100%" }} transition={{ duration: 0.5, ease: EASE }}
+              initial={reduced ? false : { y: "100%", borderRadius: 40 }} animate={{ y: 0, borderRadius: 0 }}
+              exit={reduced ? { opacity: 0 } : { y: "100%", borderRadius: 40, transition: SPRING_BACK }} transition={{ ...SPRING, bounce: 0.12 }}
+              drag="y" dragControls={grab} dragListener={false} dragConstraints={{ top: 0, bottom: 0 }} dragElastic={{ top: 0, bottom: 0.9 }}
+              onDragEnd={(_, info) => { if (info.offset.y > 120 || info.velocity.y > 600) setOpen(false); }}
             >
               {player}
             </motion.div>

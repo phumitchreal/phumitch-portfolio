@@ -341,10 +341,10 @@ export default function AboutPage({ profile = defaultProfile }: { profile?: DBPr
                 target={href.startsWith("http") ? "_blank" : undefined}
                 rel={href.startsWith("http") ? "noopener" : undefined}
               >
-                <IconCmp className="size-7 shrink-0" />
+                <IconCmp className="size-6 shrink-0" />
                 <span className="ab-links__label">{label}</span>
                 <span className="ab-links__handle">{handle}</span>
-                <ArrowUpRight size={24} className="ab-links__go" />
+                <ArrowUpRight size={18} className="ab-links__go" />
               </a>
             </li>
           ))}

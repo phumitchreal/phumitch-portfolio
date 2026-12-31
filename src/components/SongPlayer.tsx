@@ -9,7 +9,7 @@ import {
   SpeakerSlashIcon as SpeakerSlash,
   XIcon as X,
 } from "@phosphor-icons/react";
-import { useEffect, useRef, useState, type CSSProperties } from "react";
+import { useEffect, useRef, useState, type CSSProperties, type PointerEvent } from "react";
 import { song } from "../content/song.ts";
 import { L } from "../i18n.ts";
 import type { LyricLine } from "../lib/lyrics.ts";
@@ -27,6 +27,8 @@ export type PlayerProps = {
   onVolume: (value: number) => void;
   onMute: () => void;
   onClose: () => void;
+  /** Phone sheet: the header is the handle for pulling it down. */
+  onGrab?: (e: PointerEvent) => void;
 };
 
 const clock = (seconds: number) =>
@@ -71,7 +73,7 @@ function Lyrics({ lines, current, onSeek }: Pick<PlayerProps, "lines" | "current
 
 /** The now-playing sheet: cover light behind everything, lyrics first, controls at the foot. */
 export default function SongPlayer({
-  lines, current, playing, time, duration, volume, embedSrc, onToggle, onSeek, onVolume, onMute, onClose,
+  lines, current, playing, time, duration, volume, embedSrc, onToggle, onSeek, onVolume, onMute, onClose, onGrab,
 }: PlayerProps) {
   const [about, setAbout] = useState(false);
   const credits = song.credits ?? [];
@@ -81,7 +83,7 @@ export default function SongPlayer({
     <div className="song" data-theme="dark" data-playing={playing ? "" : undefined}>
       {song.cover && <img className="song__light" src={song.cover} alt="" aria-hidden="true" />}
 
-      <header className="song__head">
+      <header className="song__head" data-grab={onGrab ? "" : undefined} onPointerDown={onGrab}>
         {song.cover && <img className="song__cover" src={song.cover} alt="" />}
         <div className="song__name">
           <p>{song.title}</p>
