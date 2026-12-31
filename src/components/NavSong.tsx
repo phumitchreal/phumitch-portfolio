@@ -315,15 +315,33 @@ export default function NavSong({ variant = "desktop" }: { variant?: "desktop" |
               </div>
             )}
 
-            {/* External listen link */}
-            {song.url && (
+            {song.credits && song.credits.length > 0 && (
+              <div className="mt-2.5 rounded-xl bg-mist/50 p-3">
+                <p className="text-[11px] font-semibold text-fg-dim">{isEn ? "Credits" : "เครดิต"}</p>
+                <dl className="mt-1.5 grid grid-cols-[auto_1fr] gap-x-3 gap-y-0.5 text-[12px] leading-relaxed">
+                  {song.credits.map((credit) => (
+                    <div key={credit.en} className="contents">
+                      <dt className="text-fg-muted">{isEn ? credit.en : credit.th}</dt>
+                      <dd className="text-right font-medium text-fg">{credit.names}</dd>
+                    </div>
+                  ))}
+                </dl>
+              </div>
+            )}
+
+            {/* External link: the lyrics page when we have one, otherwise just the song */}
+            {(song.lyricsUrl || song.url) && (
               <a
-                href={song.url}
+                href={(!hasLyrics && song.lyricsUrl) || song.url}
                 target="_blank"
                 rel="noopener"
                 className="mt-2.5 flex h-9 w-full items-center justify-center gap-1.5 rounded-full border border-line bg-transparent text-[12px] font-medium text-fg transition-colors hover:border-line-strong hover:bg-mist"
               >
-                <span>{isEn ? "Open in YouTube" : "ฟังต่อบน YouTube"}</span>
+                <span>
+                  {!hasLyrics && song.lyricsUrl
+                    ? isEn ? "Read the lyrics under the video" : "อ่านเนื้อเพลงใต้คลิปบน YouTube"
+                    : isEn ? "Open in YouTube" : "ฟังต่อบน YouTube"}
+                </span>
                 <ArrowUpRight size={13} weight="bold" />
               </a>
             )}
