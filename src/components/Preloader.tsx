@@ -1,100 +1,108 @@
 import gsap from "gsap";
 import { useEffect, useRef } from "react";
+import { L, setLang, type Lang } from "../i18n.ts";
 
 const DONE_KEY = "phumitch_preloader_done";
 
 /**
- * Boot screen, first visit of a session only. Waits for the Turnstile gate
- * (`data-gate`) to clear first, then GSAP runs the short sequence, lifts the
- * curtain and announces `crinoid:preloader-done` so the page can start its own
- * entrance.
+ * Intro, once per session: the site sits behind a dark sheet with one round hole in it. The hole
+ * follows the pointer (or wanders by itself on touch); a tap anywhere opens it over the whole page.
+ * Base.astro sets `data-boot` before first paint; "ready" tells its failsafe the intro is alive.
  */
 export default function Preloader({ enabled = true }: { enabled?: boolean }) {
-  const root = useRef<HTMLDivElement>(null);
+  const sheet = useRef<HTMLDivElement>(null);
+  const dialog = useRef<HTMLDivElement>(null);
+  const leave = useRef<(() => void) | null>(null);
 
   useEffect(() => {
     const html = document.documentElement;
-    if (!enabled) return;
+    const el = sheet.current;
+    if (!enabled || !el || !html.hasAttribute("data-boot")) return;
+    html.setAttribute("data-boot", "ready");
+    const content = document.querySelector<HTMLElement>(".site-content");
+    if (content) content.inert = true;
+    dialog.current?.focus({ preventScroll: true });
 
-    let ctx: gsap.Context | null = null;
-    let observer: MutationObserver | null = null;
-    let started = false;
-
-    const runBoot = () => {
-      if (started) return;
-      if (!html.hasAttribute("data-boot")) {
-        try {
-          if (sessionStorage.getItem(DONE_KEY) === "1") return;
-        } catch {}
-        html.setAttribute("data-boot", "1");
-      }
-      started = true;
-      try { sessionStorage.setItem(DONE_KEY, "1"); } catch {}
-
-      const finish = () => {
-        html.removeAttribute("data-boot");
-        window.dispatchEvent(new CustomEvent("crinoid:preloader-done"));
-      };
-      if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
-        finish();
-        return;
-      }
-
-      ctx = gsap.context(() => {
-        const q = gsap.utils.selector(root);
-        const num = q(".boot__num")[0];
-        const count = { v: 0 };
-        gsap.timeline({ defaults: { ease: "expo.out" }, onComplete: () => { html.removeAttribute("data-boot"); } })
-          .fromTo(q(".boot__disc"), { scale: 0, autoAlpha: 0 }, { scale: 1, autoAlpha: 1, duration: 0.45, ease: "back.out(1.6)" })
-          .fromTo(q(".boot__logo"), { y: 36, autoAlpha: 0 }, { y: 0, autoAlpha: 1, duration: 0.45 }, 0.03)
-          .fromTo(q(".boot__label"), { y: 10, autoAlpha: 0 }, { y: 0, autoAlpha: 1, duration: 0.35 }, 0.05)
-          .fromTo(q(".boot__bar"), { autoAlpha: 0 }, { autoAlpha: 1, duration: 0.22 }, 0.07)
-          .fromTo(q(".boot__fill"), { scaleX: 0 }, { scaleX: 1, duration: 0.4, ease: "power2.inOut" }, 0.08)
-          .to(count, { v: 100, duration: 0.4, ease: "power2.inOut", onUpdate: () => { if (num) num.textContent = String(Math.round(count.v)); } }, 0.08)
-          .to(q(".boot__inner"), { y: -14, autoAlpha: 0, duration: 0.22, ease: "power3.in" }, 0.46)
-          .to(root.current, { yPercent: -100, duration: 0.42, ease: "expo.inOut" }, 0.5)
-          .add(() => window.dispatchEvent(new CustomEvent("crinoid:preloader-done")), 0.55);
-      }, root);
-    };
-
-    if (html.hasAttribute("data-gate")) {
-      const onGatePassed = () => {
-        if (html.hasAttribute("data-gate")) return;
-        window.removeEventListener("crinoid:turnstile-passed", onGatePassed);
-        observer?.disconnect();
-        observer = null;
-        runBoot();
-      };
-      window.addEventListener("crinoid:turnstile-passed", onGatePassed);
-      if (typeof MutationObserver !== "undefined") {
-        observer = new MutationObserver(() => {
-          if (!html.hasAttribute("data-gate")) onGatePassed();
-        });
-        observer.observe(html, { attributes: true, attributeFilter: ["data-gate"] });
-      }
-      return () => {
-        window.removeEventListener("crinoid:turnstile-passed", onGatePassed);
-        observer?.disconnect();
-        ctx?.revert();
-      };
+    const still = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const style = getComputedStyle(el);
+    const home = { x: parseFloat(style.getPropertyValue("--hx")) / 100, y: parseFloat(style.getPropertyValue("--hy")) / 100 };
+    // The stylesheet aims at the character and the chedi; other pages show their photo or title.
+    const subject = document.querySelector(".film__hero, .ny") ? null : document.querySelector(".ab-photo, main h1, main h2");
+    if (subject) {
+      const box = subject.getBoundingClientRect();
+      home.x = (box.left + box.width / 2) / window.innerWidth;
+      home.y = Math.min(0.38, (box.top + box.height / 2) / window.innerHeight);
     }
+    const rest = () => Math.max(Math.min(window.innerWidth, window.innerHeight) * 0.17, Math.min(108, window.innerHeight * 0.22));
+    const hole = { x: window.innerWidth * home.x, y: window.innerHeight * home.y, r: 0 };
+    let pointer: { x: number; y: number } | null = null;
+    let opening = false;
 
-    runBoot();
-
-    return () => {
-      observer?.disconnect();
-      ctx?.revert();
+    const draw = () => {
+      el.style.setProperty("--x", `${hole.x}px`);
+      el.style.setProperty("--y", `${hole.y}px`);
+      el.style.setProperty("--r", `${hole.r}px`);
     };
+    const tick = (time: number) => {
+      if (!opening) {
+        const drift = still ? 0 : rest() * 0.32;
+        const to = pointer ?? {
+          x: window.innerWidth * home.x + Math.sin(time * 0.9) * drift,
+          y: window.innerHeight * home.y + Math.sin(time * 1.3) * drift * 0.6,
+        };
+        hole.x += (to.x - hole.x) * 0.12;
+        hole.y += (to.y - hole.y) * 0.12;
+      }
+      draw();
+    };
+    const onMove = (e: PointerEvent) => { if (e.pointerType === "mouse" && !still) pointer = { x: e.clientX, y: e.clientY }; };
+
+    gsap.to(hole, { r: rest(), duration: still ? 0 : 1.1, delay: still ? 0 : 0.15, ease: "back.out(1.7)" });
+    gsap.ticker.add(tick);
+    window.addEventListener("pointermove", onMove);
+
+    const stop = () => {
+      gsap.ticker.remove(tick);
+      gsap.killTweensOf(hole);
+      window.removeEventListener("pointermove", onMove);
+      if (content) content.inert = false;
+    };
+    const done = () => {
+      stop();
+      html.removeAttribute("data-boot");
+    };
+
+    leave.current = () => {
+      if (opening) return;
+      opening = true;
+      try { sessionStorage.setItem(DONE_KEY, "1"); } catch {}
+      html.setAttribute("data-boot", "open");
+      window.dispatchEvent(new CustomEvent("crinoid:preloader-done"));
+      if (still) { done(); return; }
+      gsap.killTweensOf(hole);
+      gsap.to(hole, { r: Math.hypot(window.innerWidth, window.innerHeight), duration: 1.15, ease: "power3.inOut", onComplete: done });
+    };
+    return stop;
   }, [enabled]);
 
   if (!enabled) return null;
+
+  const enter = (lang?: Lang) => {
+    setLang(lang ?? (document.documentElement.lang === "en" ? "en" : "th"));
+    leave.current?.();
+  };
+
   return (
-    <div ref={root} className="boot" role="status" aria-label="Loading">
-      <div className="boot__inner">
-        <span className="boot__stage"><i className="boot__disc" /><img src="/character-small.webp" alt="" width={128} height={420} className="boot__logo" /></span>
-        <p className="boot__label">phumitch.space</p>
-        <div className="boot__bar"><span className="boot__fill" /></div>
-        <p className="boot__count"><span className="boot__num">0</span>%</p>
+    <div className="intro" role="dialog" aria-modal="true" aria-labelledby="intro-title" ref={dialog} tabIndex={-1}
+      onClick={() => enter()} onKeyDown={(e) => { if (e.key === "Enter" && e.target === e.currentTarget) enter(); }}
+    >
+      <div ref={sheet} className="intro__sheet" />
+      <div className="intro__copy">
+        <p id="intro-title" className="intro__title"><L en="Someone's waiting inside" th="มีคนรออยู่ข้างใน" /></p>
+        <button type="button" className="intro__enter"><L en="Tap to enter" th="แตะเพื่อเข้า" /></button>
+        <button type="button" className="intro__lang" onClick={(e) => { e.stopPropagation(); enter(document.documentElement.lang === "en" ? "th" : "en"); }}>
+          <L en="เข้าแบบภาษาไทย" th="Enter in English" />
+        </button>
       </div>
     </div>
   );

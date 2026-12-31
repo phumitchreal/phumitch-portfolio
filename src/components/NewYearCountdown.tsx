@@ -24,12 +24,7 @@ const RUSH = 5;
 /** The visitor is really looking: intro overlays are gone and the tab is in front. */
 function watching(): boolean {
   const html = document.documentElement;
-  if (document.hidden || html.hasAttribute("data-gate") || html.hasAttribute("data-boot")) return false;
-  try {
-    return localStorage.getItem("crinoid_lang") !== null;
-  } catch {
-    return true;
-  }
+  return !document.hidden && !html.hasAttribute("data-boot");
 }
 
 /** Turns the honest clock into the prank one. `seen` = seconds the visitor has been watching. */

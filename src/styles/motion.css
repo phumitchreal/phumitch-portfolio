@@ -111,30 +111,30 @@ html.theme-switching::view-transition-new(root) { animation: 0.6s var(--ease) bo
 .site-header .container-apple { max-width: 960px; }
 .page-title { font-size: clamp(1.875rem, 4vw, 2.5rem); }
 
-/* ---- Turnstile gate splash (runs before boot/language/content) ---- */
-.gate-check { position: fixed; inset: 0; z-index: 11000; display: none; place-items: center; padding: 1.5rem; background: var(--bg); color: var(--text); }
-html[data-gate="checking"] .gate-check { display: grid; }
-html[data-gate="checking"] body { overflow: hidden; }
-html[data-gate="checking"] .site-content { visibility: hidden; pointer-events: none; }
-.gate-check__inner { display: grid; justify-items: center; gap: 0.75rem; text-align: center; }
-.gate-check__spinner { width: 22px; height: 22px; border-radius: 999px; border: 2px solid var(--line-strong); border-top-color: var(--text); animation: gate-spin 0.8s linear infinite; }
-.gate-check__label { font-family: var(--ff-mono); font-size: 10px; letter-spacing: 0.22em; text-transform: uppercase; color: var(--text-dim); }
-@keyframes gate-spin { to { transform: rotate(360deg); } }
-@media (prefers-reduced-motion: reduce) {
-  .gate-check__spinner { animation: none; }
-}
+/* ---- Silent bot check: Turnstile needs a home, visitors never see it ---- */
+.bot-check { position: fixed; right: 0; bottom: 0; width: 1px; height: 1px; overflow: hidden; opacity: 0; pointer-events: none; }
 
-/* ---- Boot screen ---- */
-.boot { position: fixed; inset: 0; z-index: 10500; display: none; place-items: center; background: var(--bg); }
-html[data-boot] .boot { display: grid; }
-.boot__inner { display: grid; justify-items: center; }
-.boot__label { margin-top: 1.25rem; font-size: 0.9375rem; font-weight: 700; letter-spacing: -0.01em; color: var(--text); }
-.boot__bar { margin-top: 1.5rem; width: 148px; height: 2px; border-radius: 2px; background: var(--line); overflow: hidden; }
-.boot__fill { display: block; height: 100%; background: var(--text); transform-origin: left; }
-.boot__count { margin-top: 0.75rem; font-size: 0.75rem; color: var(--text-dim); font-variant-numeric: tabular-nums; }
+/* ---- Intro: a dark sheet with a hole onto the live page (Preloader.tsx) ---- */
+.intro { display: none; cursor: pointer; outline: none; }
+html[data-boot] .intro { display: block; }
 html[data-boot] body { overflow: hidden; }
-
-/* ---- Boot character ---- */
-.boot__stage { position: relative; display: grid; place-items: end center; width: 150px; height: 190px; }
-.boot__disc { position: absolute; bottom: 0; width: 150px; height: 150px; border-radius: 50%; background: var(--mist-strong); }
-.boot__logo { position: relative; height: 190px; width: auto; }
+.intro__sheet {
+  --hx: 50; --hy: 27; --x: 50vw; --y: 27vh; --r: 0px;
+  position: fixed; inset: 0; z-index: 10500; background: var(--intro-sheet);
+  -webkit-mask-image: radial-gradient(circle at var(--x) var(--y), transparent var(--r), #000 calc(var(--r) + 1px));
+  mask-image: radial-gradient(circle at var(--x) var(--y), transparent var(--r), #000 calc(var(--r) + 1px));
+}
+/* Difference blending flips the copy wherever the hole passes under it. */
+.intro__copy { position: fixed; inset: auto 0 0; z-index: 10501; display: grid; justify-items: center; gap: 1.75rem; padding: 0 1.5rem max(3rem, 9svh); color: #fff; text-align: center; mix-blend-mode: difference; transition: opacity 0.35s var(--ease), transform 0.5s var(--ease); }
+html[data-boot="open"] .intro__copy { opacity: 0; transform: scale(0.94); }
+.intro__title { font-size: clamp(2.5rem, 8.5vw, 7rem); font-weight: 800; line-height: 1.4; text-wrap: balance; }
+.intro__enter { height: 3.5rem; padding-inline: 2.25rem; border-radius: 999px; background: #fff; color: #000; font-size: 1.125rem; font-weight: 700; cursor: pointer; animation: intro-nudge 2.4s var(--ease) 1.6s infinite; }
+.intro__lang { min-height: 2.75rem; margin-top: -1rem; padding-inline: 1rem; font-size: 0.9375rem; font-weight: 500; opacity: 0.7; cursor: pointer; }
+.intro__lang:hover { opacity: 1; text-decoration: underline; text-underline-offset: 4px; }
+.intro button:focus-visible { outline: 2px solid #fff; outline-offset: 4px; }
+@media (max-height: 520px) { .intro__copy { gap: 0.75rem; padding-bottom: 1.25rem; } .intro__title { font-size: 2.5rem; } .intro__lang { margin-top: 0; } }
+@keyframes intro-nudge { 0%, 60%, 100% { transform: none; } 30% { transform: scale(1.06); } }
+@media (max-width: 899px) { .intro__sheet { --hy: 45; --y: 45vh; } }
+@media (prefers-reduced-motion: reduce) { .intro__enter { animation: none; } .intro__copy { transition: none; } }
+/* The birthday stage is black too: lift the sheet so the hole keeps its edge. */
+html:has(.bd) .intro__sheet { background: color-mix(in srgb, var(--stage) 86%, #fff); }

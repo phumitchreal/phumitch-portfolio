@@ -45,8 +45,8 @@ report(/rocket-loader/i.test(html) ? "fail" : "ok", "Rocket Loader", /rocket-loa
 const cache = h("cf-cache-status");
 report(cache === "HIT" ? "fail" : "ok", "HTML not cached at the edge", `cf-cache-status: ${cache || "(none)"}`);
 
-console.log("\n[3] Turnstile gate");
-report(html.includes("TurnstileGate") ? "ok" : "fail", "gate island in the HTML");
+console.log("\n[3] Turnstile check");
+report(html.includes("TurnstileCheck") ? "ok" : "fail", "bot-check island in the HTML");
 report(/0x4AAAAAAFLj2KdJ-qrmnc_J/.test(html) ? "ok" : "fail", "sitekey inlined at build time", "(needs PUBLIC_TURNSTILE_SITE_KEY in Vercel)");
 report(/challenges\.cloudflare\.com/.test(html) ? "ok" : "warn", "preconnect to challenges.cloudflare.com");
 

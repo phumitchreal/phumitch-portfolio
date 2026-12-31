@@ -47,8 +47,8 @@ src/
     WorkGallery.tsx       # /portfolio island
     BirthdayCountdown.tsx # Framer Count_Down port + nextBirthday()
     BlurredTicker.tsx · LogoBlurRow.tsx · ZTIcon.tsx
-    ThemeToggle.tsx · LangToggle.tsx · Preloader.tsx · LanguageGate.tsx
-    TurnstileGate.tsx     # Cloudflare verify overlay — fails open, see DESIGN.md §6
+    ThemeToggle.tsx · LangToggle.tsx · Preloader.tsx (click-to-enter intro, also picks the language)
+    TurnstileCheck.tsx    # silent Cloudflare check — no widget, blocks nothing, see DESIGN.md §6
     OpencodeIcon.tsx
   lib/motion.ts           # EASE / DUR / revealProps(i, reduced) — all islands use these
   styles/tokens.css       # design tokens — SINGLE SOURCE (see DESIGN.md §2)
@@ -73,9 +73,9 @@ scripts/test-turnstile.mjs  # `pnpm test:turnstile` — 19-check endpoint suite
 - **Language:** `<html lang="th">` default; bilingual content via `data-lang` spans in `.astro` and the `L()` helper in islands (`i18n.ts`); `LangToggle` writes `localStorage["crinoid_lang"]`.
 - **Copy:** Thai primary (สวัสดีครับ, ข้อมูล, ผลงาน). Keep English for tech terms (Vibe Coding, Full-stack).
 - **studio_lol exception:** fixed-dark immersive page — do not tokenize its colors.
-- **Security (`api/` + `TurnstileGate`):** env-gated and **fail-open** — never let a missing
-  key, a blocked script, or an unreachable API lock a visitor out of static content. Overlays
-  announce `crinoid:preloader-done` / `crinoid:lang-chosen`; the gate queues behind them.
+- **Security (`api/` + `TurnstileCheck`):** env-gated and **fail-open** — never let a missing
+  key, a blocked script, or an unreachable API lock a visitor out of static content. The intro announces
+  `crinoid:preloader-done`; the bot check runs in the background and never shows anything.
   Secrets live in `.env.local` + Vercel env only (`.env.example` documents every name).
 - **Admin:** sign-in is Supabase Auth; the database rules in `supabase/*.sql` decide who may write, never the browser.
   Every admin write ends in `.select("id")` and goes through `assertSaved` (`lib/adminAuth.ts`). `pnpm check:db` proves visitors cannot write.

@@ -92,7 +92,7 @@ personal details out of its metadata, and React islands get the profile through 
 
 | Component | Role |
 |---|---|
-| `layouts/Base.astro` | `<html>` shell: SEO + OG + Twitter meta, theme/lang inline script, `ClientRouter`, skip-link, Preloader, LanguageGate, TurnstileGate, scroll-reveal observer |
+| `layouts/Base.astro` | `<html>` shell: SEO + OG + Twitter meta, theme/lang inline script, `ClientRouter`, skip-link, Preloader, TurnstileCheck, scroll-reveal observer |
 | `layouts/Legal.astro` | shared legal shell (nav + PageHero + `.prose-editorial` slot + BackHome + footer) |
 | `components/SiteNav.astro` | **THE navbar** — fixed glass bar (48px), logo + wordmark, primary links incl. Home (`/portfolio`, `/about`, `/birthday`), LangToggle, ThemeToggle, blue GitHub pill · active link is highlighted with `bg-mist` + semibold on the current path; bar tints on scroll · below `md` a hamburger opens a full-screen Apple-style sheet with large type rows, the same active state (accent), a full-width GitHub button, scroll lock, Escape/close handling and focus return |
 - **GitHub button sizes** — the hero CTA (`HeroMotion`, `a.btn-primary[href="/portfolio"]`) keeps the default 44px. The navbar pill is compact: `header .btn-primary { height: 1.5rem; font-size: 0.6875rem; padding-inline: 0.5rem; }` (24px/11px). The sheet button is `[data-nav-menu] .btn-primary { height: 2rem; font-size: 0.8125rem; }` (32px/13px). Sizes live in `global.css` — Tailwind `h-*` utilities lose to `.btn-primary` here, so the compact sizes are overridden with higher specificity.
@@ -109,9 +109,9 @@ personal details out of its metadata, and React islands get the profile through 
 | `components/BirthdayCountdown.tsx` | Framer Count_Down port; exports `nextBirthday()` |
 | `components/BlurredTicker.tsx` · `LogoBlurRow.tsx` | motion tickers (pause out of view) |
 | `components/ThemeToggle.tsx` · `LangToggle.tsx` | CSS-driven toggles (no hydration flash) |
-| `components/Preloader.tsx` · `LanguageGate.tsx` | first-visit overlays (both announce a `crinoid:*` event when done) |
+| `components/Preloader.tsx` | intro, once per session — dark sheet with a round hole onto the live page; the hole follows the pointer, a tap opens it and stores the language |
 | `components/SmoothScroll.astro` | Lenis wheel smoothing for desktop trackpad/mouse (`smoothWheel`, `lerp 0.1`); native touch stays (`syncTouch: false`); reads `window.__lenis` → `stop()/start()` |
-| `components/TurnstileGate.tsx` | Cloudflare "verify you are human" overlay — only shows when the API says it must (§6) |
+| `components/TurnstileCheck.tsx` | silent Cloudflare check, renders nothing (§6) |
 | `components/ZTIcon.tsx` | sticker avatar; `.zt-icon` swaps blend mode per theme |
 | `lib/motion.ts` | `EASE`, `EASE_OUT`, `DUR`, `revealProps(i, reduced, opts)` |
 
@@ -131,15 +131,12 @@ personal details out of its metadata, and React islands get the profile through 
 
 ## 6. Security — Cloudflare Turnstile
 
-A "verify you are human" gate **plus** a signed session, so bots never reach the
-endpoints and humans never see it twice.
-
-**Overlay order:** `Preloader` (z-9999) → `LanguageGate` (z-10000) → `TurnstileGate` (z-10000).
-The gate waits for the other two via the `crinoid:preloader-done` / `crinoid:lang-chosen`
-events (with timeouts as a backstop), then asks `GET /api/verify-turnstile` what to do.
-It is **fail-open by design**: no keys, unreachable API, blocked script, or a
-non-JSON answer (that is what `astro dev` returns) all mean "render nothing".
-After 15s a *ข้ามไปก่อน / Skip for now* button appears so nobody is ever trapped.
+A silent bot check **plus** a signed session. Nothing is shown and nothing waits for it.
+`TurnstileCheck` asks `GET /api/verify-turnstile`, runs Turnstile with
+`appearance: "interaction-only"` in a hidden host, and posts the token for the cookie.
+If Cloudflare wants a click, the check is dropped and the visitor browses without the cookie.
+Static pages are therefore open to everyone; anything that must be protected has to check
+`isSessionValid` in its own API function.
 
 **Server side (`api/`):**
 

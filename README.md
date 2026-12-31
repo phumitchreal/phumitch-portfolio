@@ -6,7 +6,7 @@ Editorial personal portfolio — **Astro 7 + React 19 islands + Framer Motion 12
 - **Theme:** light default, real dark toggle in the navbar (`localStorage["theme"]`, no FOUC; icon swap is pure CSS).
 - **Signature:** white canvas + mist sections + giant greeting ticker + blue pill CTAs · `cubic-bezier(.16,1,.3,1)` everywhere · `prefers-reduced-motion` respected in CSS and every island.
 - **Pages:** `/` · `/about` · `/portfolio` · `/birthday` · `/privacy` · `/terms` · `/acceptable-use` · `/studio_lol` (hidden easter egg — double-click the hero avatar).
-- **Bot protection:** Cloudflare Turnstile "verify you are human" gate (`components/TurnstileGate.tsx`) backed by a signed 12h session cookie — see DESIGN.md §6.
+- **Bot protection:** Cloudflare Turnstile silent check, no widget (`components/TurnstileCheck.tsx`) backed by a signed 12h session cookie — see DESIGN.md §6.
 - **Deploy:** Vercel (`vercel.json`).
 
 ## Dev
@@ -42,7 +42,7 @@ existing session (visitors just verify once more).
 | Endpoint | Behaviour |
 |---|---|
 | `POST /api/verify-turnstile` | validates the widget token with Cloudflare, sets the signed cookie |
-| `GET /api/verify-turnstile` | `{ enforced, verified }` probe the gate uses to decide |
+| `GET /api/verify-turnstile` | `{ enforced, verified }` probe the check uses to decide |
 | `GET /api/studio-lol-counts` | Discord guild numbers — `401` unless the cookie is valid |
 
 These run as Vercel Functions, so they are **not** available under `astro dev`; the gate

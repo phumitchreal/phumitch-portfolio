@@ -42,6 +42,7 @@
   /* the black stage the home film cuts to, and the light behind the character */
   --stage: #000000;
   --stage-glow: transparent;
+  --intro-sheet: #000000; /* what the intro hole is cut into */
   --avatar-bg: #c7c7cc;
 
   /* New Year night — the page is always dark, so one set serves both themes */
@@ -110,6 +111,7 @@
   --success: #30d158;
   --warning: #ffb340;
   --stage-glow: #55555b;
+  --intro-sheet: #1d1d1f;
   --selection-bg: rgba(41, 151, 255, 0.3);
   --selection-color: #ffffff;
 
