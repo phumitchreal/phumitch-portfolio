@@ -60,6 +60,10 @@ export default function NavSong({ variant = "desktop" }: { variant?: "desktop" |
 
   const hasAudio = Boolean(song.audioUrl?.trim());
   const embed = !hasAudio ? getEmbedInfo(song.url, song.embedUrl) : null;
+  /** The card only opens from a tap, so the embed may start with sound straight away. */
+  const embedSrc = embed && `${embed.src}${embed.src.includes("?") ? "&" : "?"}autoplay=1&playsinline=1`;
+  /** With an embed, open means playing: closing the card removes the player and stops the song. */
+  const active = playing || (open && embed !== null);
   const hasLyrics = Boolean(song.lyrics?.trim());
   const shortTitle = song.title.replace(/\s*\(.*\)\s*$/, "").trim() || song.title;
   const isEn = lang === "en";
@@ -73,11 +77,13 @@ export default function NavSong({ variant = "desktop" }: { variant?: "desktop" |
     return () => obs.disconnect();
   }, []);
 
-  // Close popover on click outside or Escape
+  const hasEmbed = embed !== null;
+
+  // Close popover on click outside or Escape. An embed stays up, or the song would cut out.
   useEffect(() => {
     if (!open) return;
     const onDown = (e: MouseEvent) => {
-      if (wrapRef.current && !wrapRef.current.contains(e.target as Node)) {
+      if (!hasEmbed && wrapRef.current && !wrapRef.current.contains(e.target as Node)) {
         setOpen(false);
       }
     };
@@ -90,7 +96,7 @@ export default function NavSong({ variant = "desktop" }: { variant?: "desktop" |
       document.removeEventListener("mousedown", onDown);
       document.removeEventListener("keydown", onKey);
     };
-  }, [open]);
+  }, [open, hasEmbed]);
 
   const togglePlay = async () => {
     const audio = audioRef.current;
@@ -161,7 +167,7 @@ export default function NavSong({ variant = "desktop" }: { variant?: "desktop" |
             <span style={!playing && hasAudio ? { animationPlayState: "paused" } : undefined} />
           </span>
           <span className="max-w-[116px] truncate leading-none">{shortTitle}</span>
-          {playing ? (
+          {active ? (
             <Pause size={10} weight="fill" className="shrink-0 text-accent" />
           ) : (
             <Play size={10} weight="fill" className="shrink-0 text-fg-dim" />
@@ -195,7 +201,7 @@ export default function NavSong({ variant = "desktop" }: { variant?: "desktop" |
             </span>
           </span>
           <span className="grid size-8 shrink-0 place-items-center rounded-full bg-accent text-white">
-            {playing ? <Pause size={12} weight="fill" /> : <Play size={12} weight="fill" />}
+            {active ? <Pause size={12} weight="fill" /> : <Play size={12} weight="fill" />}
           </span>
         </button>
       )}
@@ -291,9 +297,8 @@ export default function NavSong({ variant = "desktop" }: { variant?: "desktop" |
             ) : embed ? (
               <div className="mt-3 overflow-hidden rounded-xl border border-line bg-mist">
                 <iframe
-                  src={embed.src}
+                  src={embedSrc ?? embed.src}
                   title={song.title}
-                  loading="lazy"
                   allow="autoplay; clipboard-write; encrypted-media; fullscreen; picture-in-picture"
                   allowFullScreen
                   className={embed.kind === "spotify" ? "h-[152px] w-full border-0" : "aspect-video w-full border-0"}
