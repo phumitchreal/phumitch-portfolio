@@ -20,6 +20,8 @@ export type Song = {
   url?: string;
   /** Lyrics — plain text; line breaks are preserved. */
   lyrics?: string;
+  /** Start of every sung line in seconds, in order. Skips blank lines and "[ singer ]" labels. */
+  lyricTimes?: number[];
   /** Where the artist publishes the lyrics; linked from the card while `lyrics` is empty. */
   lyricsUrl?: string;
   /** Who made the song, in the order the artist lists them. */
@@ -29,7 +31,7 @@ export type Song = {
 export const song: Song = {
   title: "DISSLAME!",
   artist: "KRK ft. N/A, YOUNG J",
-  cover: "https://i.ytimg.com/vi/DRMXKjbkphc/mqdefault.jpg", // ← ภาพปกจากคลิป YouTube ตัวเดียวกับ url
+  cover: "https://i.ytimg.com/vi/DRMXKjbkphc/maxresdefault.jpg", // ← ภาพปกจากคลิป YouTube ตัวเดียวกับ url
   year: "2026",
   duration: "4:43",
   audioUrl: "/disslame.mp3", // ← ใช้โดยได้รับอนุญาตจาก KRK
@@ -163,4 +165,15 @@ TRYNA MAKE MY BAG BIGGER ไม่มีเวลา EXPLAIN, YEAH
 ที่มึ*พูดกับ**ว่า WE’RE THE SAME อะ**จะบ้า
 แล้วมึ*ไม่คิดอะ..ที่ TOXIC อะไอ้คว*ย
 ไม่แปลกใจเลยที่ไม่มีใครคบมึ* เพราะแม่*โคตรเสียเวลา..เลย`,
+  // เวลาเริ่มร้องของแต่ละบรรทัด (วินาที) ถ้าบรรทัดไหนเพี้ยน แก้เลขตรงนี้ได้เลย
+  lyricTimes: [
+    11.1, 12.8, 16.3, 18.4, 22.6, 24.1, 28, 29.6, 32.3, 35.4, 37.7, 40.4,
+    43.1, 44.1, 45.5, 46.4, 47.7, 48.1, 50.8, 52.6, 54.1, 67.8, 71.1, 74.1,
+    76.6, 78.6, 81.5, 84.2, 86.9, 89, 91.7, 94.6, 98.4, 101.5, 104.3, 107.1,
+    109.1, 111.3, 114.2, 116.9, 119.5, 122.7, 125.1, 128.6, 131.1, 133.1, 135.2, 138.1,
+    139.5, 140.7, 146.7, 149.5, 152.7, 155.7, 158.3, 161, 163.6, 166.7, 169.3, 172.1,
+    174.3, 176.7, 179.3, 181.4, 183.9, 185.7, 191, 193.6, 197, 198.3, 202.1, 204,
+    207.8, 209.5, 212.8, 215.3, 217.7, 220.9, 223.2, 225.8, 229.1, 231.1, 234.9, 236.5,
+    240.6, 242.3, 246.2, 247.9, 250.4, 253.6, 256.3, 258.9,
+  ],
 };
