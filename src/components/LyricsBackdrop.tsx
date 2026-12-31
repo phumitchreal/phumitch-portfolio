@@ -1,54 +1,55 @@
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
-import { useEffect, useState } from "react";
+import { useEffect, useState, type CSSProperties } from "react";
 import { createPortal } from "react-dom";
-import { song } from "../content/song.ts";
-import { parseLyrics } from "../lib/lyrics.ts";
 import { EASE } from "../lib/motion.ts";
 
-const ROWS = 6;
-const words = parseLyrics(song).filter((line) => !line.label).map((line) => line.text);
-const size = Math.ceil(words.length / ROWS);
-const rows = Array.from({ length: ROWS }, (_, i) => words.slice(i * size, (i + 1) * size)).filter((row) => row.length > 0);
+/** The countdown scenes are already full, and /countdown must stay on its own subject. */
+const QUIET = /^\/(newyear|countdown|birthday)\/?$/;
 
-/** The New Year scenes are already full, and /countdown must stay on its own subject. */
-const QUIET = /^\/(newyear|countdown)\/?$/;
+/** Letters that take up width; Thai vowels and tone marks sit above or below. */
+const width = (text: string) => text.replace(/[\u0e31\u0e34-\u0e3a\u0e47-\u0e4e]/g, "").length;
 
-/** Giant lyrics running across the page while the song plays; the line being sung cuts through the middle. */
+/** Cut a line near its middle, between words. */
+function halves(line: string): [string, string] {
+  const words = typeof Intl.Segmenter === "function"
+    ? Array.from(new Intl.Segmenter("th", { granularity: "word" }).segment(line), (part) => part.segment)
+    : line.split(/(?<= )/);
+  const total = width(line);
+  let left = "";
+  for (const word of words) {
+    if (left && width(left) + width(word) / 2 > total / 2) break;
+    left += word;
+  }
+  return [left.trim(), line.slice(left.length).trim()];
+}
+
+/**
+ * The line being sung, set large behind the page while the song plays. On the homepage it
+ * parts around the character the way the name does; elsewhere it runs along the bottom.
+ */
 export default function LyricsBackdrop({ playing, line }: { playing: boolean; line: string | null }) {
   const reduced = useReducedMotion() === true;
   const [host, setHost] = useState<Element | null>(null);
-  // Inside the page's own stacking context, so the nav and the player stay above it.
-  useEffect(() => setHost(QUIET.test(window.location.pathname) ? null : document.querySelector(".site-content")), []);
-  if (!host || reduced || rows.length === 0) return null;
+  useEffect(() => {
+    if (!QUIET.test(window.location.pathname)) setHost(document.querySelector(".film__hero") ?? document.querySelector("main"));
+  }, []);
+  if (!host || reduced) return null;
+
+  const [left, right] = halves(line ?? "");
+  const size = { "--half": Math.max(width(left), width(right), 7), "--whole": Math.max(width(line ?? ""), 14) } as CSSProperties;
 
   return createPortal(
-    <AnimatePresence>
-      {playing && (
-        <motion.div
-          className="lyrics-bg" aria-hidden="true"
-          initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.8, ease: EASE }}
-        >
-          {rows.map((row, i) => (
-            <div key={i} className="lyrics-bg__row" style={{ order: i < ROWS / 2 ? 0 : 2, animationDuration: `${110 + ((i * 17) % 40)}s`, animationDirection: i % 2 ? "reverse" : undefined }}>
-              {[0, 1].map((copy) => <span key={copy}>{row.map((text, k) => <span key={k}>{text}</span>)}</span>)}
-            </div>
-          ))}
-          <div className="lyrics-bg__now">
-            <AnimatePresence mode="popLayout" initial={false}>
-              {line && (
-                <motion.p
-                  key={line}
-                  initial={{ opacity: 0, x: "12vw" }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: "-12vw" }}
-                  transition={{ duration: 0.6, ease: EASE }}
-                >
-                  {line}
-                </motion.p>
-              )}
-            </AnimatePresence>
-          </div>
-        </motion.div>
-      )}
-    </AnimatePresence>,
+    <div className="lyrics-bg" data-around={host.matches(".film__hero") ? "" : undefined} aria-hidden="true">
+      <AnimatePresence>
+        {playing && line && (
+          <motion.p key={line} style={size} initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.5, ease: EASE }}>
+            {/* Slides in fast, then keeps drifting until the next line. */}
+            <motion.span initial={{ x: "5vw" }} animate={{ x: ["5vw", "0vw", "-1.5vw"] }} transition={{ duration: 5, times: [0, 0.14, 1], ease: [EASE, "linear"] }}>{left} </motion.span>
+            <motion.span initial={{ x: "9vw" }} animate={{ x: ["9vw", "0vw", "-1.5vw"] }} transition={{ duration: 5, times: [0, 0.18, 1], ease: [EASE, "linear"] }}>{right}</motion.span>
+          </motion.p>
+        )}
+      </AnimatePresence>
+    </div>,
     host,
   );
 }

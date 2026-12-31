@@ -72,15 +72,23 @@
 .song-sheet .song__play { width: 4.25rem; height: 4.25rem; }
 .song-sheet .song__foot { padding-bottom: 2rem; }
 
-/* ---- Running lyrics. Difference blending shows them on white and on black sections alike. ---- */
-.lyrics-bg { position: fixed; inset: 0; z-index: 30; display: flex; flex-direction: column; justify-content: space-evenly; overflow: hidden; pointer-events: none; user-select: none; mix-blend-mode: difference; color: #fff; font-weight: 800; line-height: 1.35; white-space: nowrap; }
-/* Blending needs something to blend with inside the same stacking context. */
-.site-content:has(> .lyrics-bg) { background: var(--bg); }
-.lyrics-bg__row { width: max-content; font-size: clamp(2.75rem, 7vw, 6.5rem); opacity: 0.06; animation: lyrics-run linear infinite; will-change: transform; }
-.lyrics-bg__row > span > span { padding-inline-end: 0.7em; }
-.lyrics-bg__now { order: 1; position: relative; height: 1.35em; font-size: clamp(3.25rem, 9vw, 8.5rem); text-align: center; opacity: 0.2; }
-.lyrics-bg__now p { width: max-content; min-width: 100%; }
-@keyframes lyrics-run { to { transform: translateX(-50%); } }
+/* ---- The sung line behind the page (LyricsBackdrop.tsx). The host is isolated, so -1 means
+   behind all of its content yet in front of its background. ---- */
+:is(main, .film__hero):has(> .lyrics-bg) { isolation: isolate; }
+.lyrics-bg { position: fixed; inset: auto 0 5svh; z-index: -1; height: 14vw; pointer-events: none; user-select: none; color: var(--text); }
+.lyrics-bg p { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; gap: 0.3em; font-size: min(9vw, 150vw / var(--whole)); font-weight: 800; line-height: 1.5; white-space: nowrap; }
+.lyrics-bg span { opacity: 0.09; }
+@media (min-width: 900px) {
+  /* Same columns and gap as .film__title, in the clear band under the name. */
+  .lyrics-bg[data-around] { position: absolute; inset: 58.5svh 0 auto; height: 13svh; opacity: var(--copy, 1); }
+  .lyrics-bg[data-around] p { display: grid; grid-template-columns: 1fr 1fr; gap: 40svh; font-size: min(9svh, (100vw - 40svh) * 0.7 / var(--half)); }
+  .lyrics-bg[data-around] span { opacity: 0.3; }
+  .lyrics-bg[data-around] span:first-child { text-align: right; }
+}
+@media (max-width: 899px) {
+  .lyrics-bg[data-around] { position: absolute; inset: 3.9rem 0 auto; height: 2.5rem; opacity: var(--copy, 1); }
+  .lyrics-bg[data-around] span { opacity: 0.45; }
+}
 
 @media (prefers-reduced-motion: reduce) {
   .song__lyrics[data-synced] .song__line, .song__play, .song__range::-webkit-slider-runnable-track { transition: none; }
