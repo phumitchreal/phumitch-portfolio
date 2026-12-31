@@ -141,9 +141,30 @@ const socialImageAlt = ogImageAlt ?? title;
       })();
     </script>
 
-    <script is:inline define:vars={{ skipBoot: isVerify || isAdmin }}>
+    <script is:inline define:vars={{ skipBoot: isVerify || isAdmin, skipGate: isVerify }}>
       try {
-        if (!skipBoot && sessionStorage.getItem("phumitch_preloader_done") !== "1") {
+        var DONE_KEY = "phumitch_preloader_done";
+        var gateOk = false;
+        if (skipGate) {
+          gateOk = true;
+        } else {
+          gateOk = sessionStorage.getItem("pv_turnstile_ok") === "1";
+          if (!gateOk) {
+            document.documentElement.setAttribute("data-gate", "checking");
+            // Failsafe: if TurnstileGuard never hydrates, lift the gate overlay
+            // so the site is never permanently stuck.
+            window.setTimeout(function () {
+              if (!document.documentElement.hasAttribute("data-gate")) return;
+              document.documentElement.removeAttribute("data-gate");
+              if (!skipBoot && sessionStorage.getItem(DONE_KEY) !== "1") {
+                document.documentElement.setAttribute("data-boot", "1");
+              }
+              window.dispatchEvent(new CustomEvent("crinoid:turnstile-passed"));
+            }, 4000);
+          }
+        }
+
+        if (gateOk && !skipBoot && sessionStorage.getItem(DONE_KEY) !== "1") {
           document.documentElement.setAttribute("data-boot", "1");
           // Failsafe: if the preloader island never hydrates or its timeline stalls,
           // lift the overlay instead of leaving the whole page blocked.
@@ -159,10 +180,18 @@ const socialImageAlt = ogImageAlt ?? title;
     <ClientRouter />
   </head>
   <body>
+    {!isVerify && (
+      <div class="gate-check" role="status" aria-live="polite" aria-label="Checking browser security">
+        <div class="gate-check__inner">
+          <span class="gate-check__spinner" aria-hidden="true"></span>
+          <p class="gate-check__label">Cloudflare · Checking…</p>
+        </div>
+      </div>
+    )}
     <Preloader client:load enabled={!isVerify && !isAdmin} />
     <LanguageGate client:load enabled={!isVerify && !isAdmin} />
-    <TurnstileGuard client:load />
-    <div class="relative z-10">
+    <TurnstileGuard client:load enabled={!isVerify} />
+    <div class="site-content relative z-10">
       <slot />
     </div>
 

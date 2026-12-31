@@ -1,17 +1,18 @@
 /**
- * TurnstileGuard.tsx — redirect-flow gate.
+ * TurnstileGuard.tsx — redirect-flow gate (runs FIRST, before boot/language/content).
  *
- * Rendered once in Base.astro on every page. On mount it asks the server
- * (`GET /api/verify-turnstile`) whether enforcement is on and whether this
- * visitor already carries a valid session cookie.
+ * Rendered once in Base.astro on every non-/verify page. On mount it asks the
+ * server (`GET /api/verify-turnstile`) whether enforcement is on and whether
+ * this visitor already carries a valid signed HttpOnly session cookie.
  *
- *   - not enforced, already verified, or API unreachable  → do nothing (fail-open)
- *   - enforced and not verified                           → redirect to
- *     `/verify?next=<current path>` so the challenge happens on its own page
- *
- * The `/verify` page itself is skipped to avoid a redirect loop. The real
- * security boundary stays on the server: /api/verify-turnstile enforces the
- * signed HttpOnly cookie, this component only routes the visitor there.
+ *   - enforced and not verified                           → redirect immediately
+ *     to `/verify?next=<current path>` (keeping `data-gate="checking"` active
+ *     so the site never flashes before the challenge page loads)
+ *   - not enforced or already verified                    → cache session flag,
+ *     clear `data-gate`, and dispatch `crinoid:turnstile-passed` so Preloader
+ *     and LanguageGate can proceed
+ *   - API unreachable / error                             → fail-open: clear
+ *     `data-gate` and let the visitor in without poisoning the session cache
  */
 import { useEffect } from "react";
 
@@ -20,43 +21,42 @@ interface Status {
   verified?: boolean;
 }
 
+const GATE_OK_KEY = "pv_turnstile_ok";
+const GATE_EVENT = "crinoid:turnstile-passed";
+
+function releaseGate() {
+  const html = document.documentElement;
+  if (html.hasAttribute("data-gate")) {
+    html.removeAttribute("data-gate");
+  }
+  window.dispatchEvent(new CustomEvent(GATE_EVENT));
+}
+
 export default function TurnstileGuard({ enabled = true }: { enabled?: boolean }) {
   useEffect(() => {
-    if (!enabled) return;
+    if (!enabled) {
+      releaseGate();
+      return;
+    }
 
     let cancelled = false;
 
     const checkAndRun = async () => {
       const path = window.location.pathname;
-      if (path === "/verify" || path.startsWith("/verify/")) return;
-
-      // Workflow sequence: If LanguageGate needs to show (first-time visitor),
-      // wait for the user to choose their language first so the overlays don't clash.
-      let needsLang = false;
-      try {
-        needsLang = localStorage.getItem("crinoid_lang") === null;
-      } catch {}
-
-      if (needsLang) {
-        await new Promise<void>((resolve) => {
-          const onLang = () => {
-            window.removeEventListener("crinoid:lang-chosen", onLang);
-            resolve();
-          };
-          window.addEventListener("crinoid:lang-chosen", onLang, { once: true });
-          // Fallback timeout in case event is missed
-          window.setTimeout(resolve, 8000);
-        });
+      if (path === "/verify" || path.startsWith("/verify/")) {
+        releaseGate();
+        return;
       }
-
-      if (cancelled) return;
 
       try {
         const res = await fetch("/api/verify-turnstile", {
           credentials: "same-origin",
           headers: { accept: "application/json" },
         });
-        if (!res.ok) return;
+        if (!res.ok) {
+          if (!cancelled) releaseGate();
+          return;
+        }
 
         let data: Status | null = null;
         try {
@@ -64,13 +64,28 @@ export default function TurnstileGuard({ enabled = true }: { enabled?: boolean }
         } catch {
           data = null;
         }
-        if (cancelled || !data) return;
-        if (data.enforced !== true || data.verified === true) return;
+        if (cancelled) return;
+        if (!data) {
+          releaseGate();
+          return;
+        }
 
-        const next = encodeURIComponent(path + window.location.search);
-        window.location.replace(`/verify?next=${next}`);
+        if (data.enforced === true && data.verified !== true) {
+          try {
+            sessionStorage.removeItem(GATE_OK_KEY);
+          } catch {}
+          const next = encodeURIComponent(path + window.location.search);
+          window.location.replace(`/verify?next=${next}`);
+          return;
+        }
+
+        try {
+          sessionStorage.setItem(GATE_OK_KEY, "1");
+        } catch {}
+        releaseGate();
       } catch {
         /* network down or blocked — never trap the visitor */
+        if (!cancelled) releaseGate();
       }
     };
 

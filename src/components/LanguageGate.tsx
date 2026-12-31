@@ -11,15 +11,56 @@ export default function LanguageGate({ enabled = true }: { enabled?: boolean }) 
 
   useEffect(() => {
     if (!enabled) return;
-    try {
-      if (localStorage.getItem("crinoid_lang") !== null) return;
-      setShow(true);
-    } catch {}
-  }, []);
+    const html = document.documentElement;
+    let cancelled = false;
+    let observer: MutationObserver | null = null;
+
+    const maybeShow = () => {
+      if (cancelled) return;
+      try {
+        if (localStorage.getItem("crinoid_lang") !== null) return;
+        setShow(true);
+      } catch {}
+    };
+
+    const isBlocked = () =>
+      html.hasAttribute("data-gate") || html.hasAttribute("data-boot");
+
+    if (!isBlocked()) {
+      maybeShow();
+      return;
+    }
+
+    const onReady = () => {
+      if (isBlocked()) return;
+      window.removeEventListener("crinoid:turnstile-passed", onReady);
+      window.removeEventListener("crinoid:preloader-done", onReady);
+      observer?.disconnect();
+      observer = null;
+      maybeShow();
+    };
+    window.addEventListener("crinoid:turnstile-passed", onReady);
+    window.addEventListener("crinoid:preloader-done", onReady);
+    if (typeof MutationObserver !== "undefined") {
+      observer = new MutationObserver(() => {
+        if (!isBlocked()) onReady();
+      });
+      observer.observe(html, {
+        attributes: true,
+        attributeFilter: ["data-gate", "data-boot"],
+      });
+    }
+
+    return () => {
+      cancelled = true;
+      window.removeEventListener("crinoid:turnstile-passed", onReady);
+      window.removeEventListener("crinoid:preloader-done", onReady);
+      observer?.disconnect();
+    };
+  }, [enabled]);
 
   const choose = (lang: string) => {
     setLang(lang === "th" ? "th" : "en");
-    // The Turnstile gate queues behind this overlay — see TurnstileGuard.tsx.
     window.dispatchEvent(new CustomEvent("crinoid:lang-chosen", { detail: { lang } }));
     setFading(true);
     window.setTimeout(() => setShow(false), 450);

@@ -108,11 +108,24 @@ html.theme-switching::view-transition-new(root) { animation: 0.6s var(--ease) bo
 
 /* ---- Compact layout ---- */
 .container-apple { max-width: 1040px; }
-.site-header .container-apple { max-width: 880px; }
+.site-header .container-apple { max-width: 960px; }
 .page-title { font-size: clamp(1.875rem, 4vw, 2.5rem); }
 
+/* ---- Turnstile gate splash (runs before boot/language/content) ---- */
+.gate-check { position: fixed; inset: 0; z-index: 11000; display: none; place-items: center; padding: 1.5rem; background: var(--bg); color: var(--text); }
+html[data-gate="checking"] .gate-check { display: grid; }
+html[data-gate="checking"] body { overflow: hidden; }
+html[data-gate="checking"] .site-content { visibility: hidden; pointer-events: none; }
+.gate-check__inner { display: grid; justify-items: center; gap: 0.75rem; text-align: center; }
+.gate-check__spinner { width: 22px; height: 22px; border-radius: 999px; border: 2px solid var(--line-strong); border-top-color: var(--text); animation: gate-spin 0.8s linear infinite; }
+.gate-check__label { font-family: var(--ff-mono); font-size: 10px; letter-spacing: 0.22em; text-transform: uppercase; color: var(--text-dim); }
+@keyframes gate-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) {
+  .gate-check__spinner { animation: none; }
+}
+
 /* ---- Boot screen ---- */
-.boot { position: fixed; inset: 0; z-index: 9999; display: none; place-items: center; background: var(--bg); }
+.boot { position: fixed; inset: 0; z-index: 10500; display: none; place-items: center; background: var(--bg); }
 html[data-boot] .boot { display: grid; }
 .boot__inner { display: grid; justify-items: center; }
 .boot__label { margin-top: 1.25rem; font-size: 0.9375rem; font-weight: 700; letter-spacing: -0.01em; color: var(--text); }

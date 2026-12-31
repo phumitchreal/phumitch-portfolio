@@ -43,6 +43,7 @@ declare global {
 
 /** Must match EXPECTED_ACTION in api/_turnstile.js. */
 const ACTION = "site-gate";
+const GATE_OK_KEY = "pv_turnstile_ok";
 const SCRIPT_ID = "cf-turnstile-script";
 const SCRIPT_URL = "https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit";
 const SCRIPT_TIMEOUT_MS = 8000;
@@ -55,15 +56,14 @@ const BTN =
 
 /** Only allow same-origin, absolute paths — no open redirects. */
 function safeNext(raw: string | null | undefined): string {
-  if (!raw) return "/";
-  let value = raw;
+  if (!raw || !raw.startsWith("/")) return "/";
   try {
-    value = decodeURIComponent(raw);
+    // The URL parser also catches "//host" and "/\\host", which browsers treat as another site.
+    const url = new URL(raw, window.location.origin);
+    return url.origin === window.location.origin ? url.pathname + url.search + url.hash : "/";
   } catch {
     return "/";
   }
-  if (!value.startsWith("/") || value.startsWith("//")) return "/";
-  return value;
 }
 
 /** Load Turnstile's api.js on demand. */
@@ -102,7 +102,6 @@ export default function TurnstileChallenge({
   next?: string;
 }) {
   const reduced = useReducedMotion() === true;
-  const target = safeNext(next);
   const [phase, setPhase] = useState<Phase>("checking");
   const [reason, setReason] = useState("");
   const hostRef = useRef<HTMLDivElement | null>(null);
@@ -111,8 +110,13 @@ export default function TurnstileChallenge({
   const solvedRef = useRef(false);
 
   const finish = useCallback(() => {
-    window.location.assign(target);
-  }, [target]);
+    try {
+      sessionStorage.setItem(GATE_OK_KEY, "1");
+    } catch {}
+    // /verify is a static page, so `?next=` only exists in the browser, never at build time.
+    const asked = new URLSearchParams(window.location.search).get("next");
+    window.location.assign(safeNext(asked ?? next));
+  }, [next]);
 
   const submit = useCallback(
     async (token: string) => {
@@ -170,6 +174,11 @@ export default function TurnstileChallenge({
           if (!cancelled && data && data.verified === true) {
             finish();
             return;
+          }
+          if (!cancelled && data && data.verified === false) {
+            try {
+              sessionStorage.removeItem(GATE_OK_KEY);
+            } catch {}
           }
         }
       } catch {
@@ -239,6 +248,8 @@ export default function TurnstileChallenge({
   );
 
   const retry = useCallback(() => {
+    solvedRef.current = false;
+    setReason("");
     const api = apiRef.current;
     const id = widgetRef.current;
     if (api && id) {
@@ -263,7 +274,7 @@ export default function TurnstileChallenge({
         initial={reduced ? { opacity: 1 } : { opacity: 0 }}
         animate={{ opacity: 1 }}
         exit={{ opacity: 0 }}
-        transition={{ duration: reduced ? 0 : DUR.base, ease: EASE }}
+        transition={{ duration: reduced ? 0 : DUR, ease: EASE }}
         className="flex w-full max-w-[380px] flex-col items-center text-center"
       >
         <ZTIcon size={40} className="mb-7" />
@@ -288,15 +299,21 @@ export default function TurnstileChallenge({
         ) : null}
 
         {phase === "checking" ? (
-          <p className="mt-7 font-mono text-[10px] uppercase tracking-[0.25em] text-fg-dim">
-            <L en="Checking…" th="กำลังตรวจสอบ…" />
-          </p>
+          <div className="mt-7 flex flex-col items-center gap-3">
+            <span className="gate-check__spinner" aria-hidden="true" />
+            <p className="font-mono text-[10px] uppercase tracking-[0.25em] text-fg-dim">
+              <L en="Checking…" th="กำลังตรวจสอบ…" />
+            </p>
+          </div>
         ) : null}
 
         {phase === "verifying" ? (
-          <p className="font-mono text-[10px] uppercase tracking-[0.25em] text-fg-dim">
-            <L en="Verifying…" th="กำลังตรวจสอบ…" />
-          </p>
+          <div className="mt-4 flex flex-col items-center gap-2.5">
+            <span className="gate-check__spinner" aria-hidden="true" />
+            <p className="font-mono text-[10px] uppercase tracking-[0.25em] text-fg-dim">
+              <L en="Verifying…" th="กำลังตรวจสอบ…" />
+            </p>
+          </div>
         ) : null}
 
         {phase === "error" ? (
