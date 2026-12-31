@@ -2,7 +2,7 @@
 import ZTIcon from "./ZTIcon.tsx";
 
 interface Props {
-  active?: "about" | "birthday" | "privacy" | "terms" | "acceptable-use" | "portfolio" | "studio";
+  active?: "about" | "birthday" | "newyear" | "privacy" | "terms" | "acceptable-use" | "portfolio" | "studio";
 }
 
 const { active } = Astro.props;
@@ -14,6 +14,7 @@ const groups = [
       { href: "/portfolio", key: "portfolio", en: "Work", th: "ผลงาน" },
       { href: "/about", key: "about", en: "About", th: "เกี่ยวกับ" },
       { href: "/birthday", key: "birthday", en: "Birthday", th: "วันเกิด" },
+      { href: "/newyear", key: "newyear", en: "New Year", th: "ปีใหม่" },
     ],
   },
   {

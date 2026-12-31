@@ -44,6 +44,23 @@
   --stage-glow: transparent;
   --avatar-bg: #c7c7cc;
 
+  /* New Year night — the page is always dark, so one set serves both themes */
+  --ny-sky: #0c1230;
+  --ny-dusk: #35203f;
+  --ny-horizon: #7a3f32;
+  --ny-cloud: #6f5a86;
+  --ny-gold: #ffd98a;
+  --ny-amber: #e8963a;
+  --ny-copper: #b9621f;
+  --ny-ember: #6e2f10;
+  --ny-umber: #2a100a;
+  --ny-moon: #56658c;
+  --ny-ivory: #fff6e3;
+  --ny-coral: #ff7d66;
+  --ny-ice: #9fcbff;
+  --ny-stone: #2c2220;
+  --ny-stone-dark: #120e10;
+
   /* elevation */
   --shadow-card: 0 1px 3px rgba(0, 0, 0, 0.04), 0 4px 16px -8px rgba(0, 0, 0, 0.06);
   --shadow-panel: 0 30px 80px -40px rgba(0, 0, 0, 0.4);

@@ -53,8 +53,18 @@ function Digit({ value, reduced }: { value: string; reduced: boolean }) {
   );
 }
 
-function Digits({ value, pad = 2 }: { value: number; pad?: number }) {
+export function Digits({ value, pad = 2, instant = false }: { value: number; pad?: number; instant?: boolean }) {
   const reduced = !!useReducedMotion();
+  if (instant) {
+    // Too fast to roll: exiting digits would pile up.
+    return (
+      <span className="cd__digits">
+        {String(value).padStart(pad, "0").split("").map((digit, i) => (
+          <span key={i} className="cd__digit"><span>{digit}</span></span>
+        ))}
+      </span>
+    );
+  }
   return (
     <span className="cd__digits">
       {String(value).padStart(pad, "0").split("").map((digit, i, all) => (

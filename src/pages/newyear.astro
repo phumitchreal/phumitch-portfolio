@@ -1,0 +1,31 @@
+---
+import Base from "../layouts/Base.astro";
+import SiteNav from "../components/SiteNav.astro";
+import NewYearCountdown from "../components/NewYearCountdown.tsx";
+import BackHome from "../components/BackHome.astro";
+import Footer from "../components/Footer.astro";
+---
+
+<Base
+  title="นับถอยหลังปีใหม่ | phumitch.space"
+  description="นับถอยหลังสู่ปีใหม่ใต้แสงพลุที่พระปฐมเจดีย์ นครปฐม"
+  ogImage="/og/share-newyear.jpg"
+  ogImageAlt="พลุเหนือพระปฐมเจดีย์ในคืนปีใหม่"
+>
+  <div class="relative flex min-h-screen flex-col overflow-x-clip text-fg-body">
+    <SiteNav />
+
+    <main id="main" class="ny reel" data-theme="dark" data-no-reveal>
+      <NewYearCountdown client:load />
+      <div class="ny__foot">
+        <p>
+          <span data-lang="en">Phra Pathom Chedi, Nakhon Pathom. One tier lights up every second.</span>
+          <span data-lang="th">พระปฐมเจดีย์ นครปฐม ไฟขึ้นวินาทีละชั้น</span>
+        </p>
+        <BackHome />
+      </div>
+    </main>
+
+    <Footer active="newyear" />
+  </div>
+</Base>

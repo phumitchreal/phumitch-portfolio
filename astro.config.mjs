@@ -10,8 +10,8 @@ export default defineConfig({
   redirects: {
     '/studio_lol': '/',
   },
-  // The girlfriend page is noindex and shared privately — keep it out of the sitemap.
-  integrations: [react(), sitemap({ filter: (page) => !page.includes("/mygirlfirends") })],
+  // The girlfriend page and the /countdown prank are noindex and shared privately — keep them out of the sitemap.
+  integrations: [react(), sitemap({ filter: (page) => !/\/(mygirlfirends|countdown)\b/.test(page) })],
   build: {
     // Inline the 13 kB stylesheet: it no longer blocks the paint, while the
     // styles apply instantly. Fine for the current page size.

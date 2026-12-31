@@ -31,6 +31,8 @@ src/
     about.astro           # PageHero + AboutPage + BackHome
     portfolio.astro       # PageHero + WorkGallery + BackHome
     birthday.astro        # Count_Down port; caption date computed via nextBirthday()
+    newyear.astro         # New Year countdown — NewYearCountdown.tsx + lib/chedi.ts + lib/fireworks.ts; ?demo=15 previews midnight
+    countdown.astro       # private prank twin of /newyear: same page, then asks a question. noindex, never link it
     privacy.astro · terms.astro · acceptable-use.astro   # use Legal.astro
     studio_lol.astro      # hidden easter egg — intentionally fixed-dark video splash
   components/
