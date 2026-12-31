@@ -12,18 +12,24 @@ export type Song = {
   cover?: string;
   year?: string;
   duration?: string;
-  /** Link to listen, e.g. a YouTube / Spotify / Apple Music URL. */
+  /** Direct audio file path from /public (e.g. "/song.mp3") or stream URL for built-in playback. */
+  audioUrl?: string;
+  /** Optional explicit embed URL (YouTube / Spotify iframe). Auto-detected from `url` when omitted. */
+  embedUrl?: string;
+  /** Link to listen, e.g. a YouTube / YouTube Music / Spotify track URL. */
   url?: string;
   /** Lyrics — plain text; line breaks are preserved. */
   lyrics?: string;
 };
 
 export const song: Song = {
-  title: "YOU NEVER KNOW",
-  artist: "SEXSKI",
-  cover: "/song-cover.avif", // ← ปกเพลง (self-hosted ใน public/)
-  year: "", // ← ปีที่ปล่อย
-  duration: "", // ← ความยาว เช่น 3:24
-  url: "https://music.youtube.com/watch?v=idHCTrYqBnc", // ← ลิงก์ฟังเพลง
-  lyrics: "", // ← วางเนื้อเพลงตรงนี้ (วางเองได้เลย)
+  title: "เขียว เหลือง แดง (Get high)",
+  artist: "PUN, THE TOYS",
+  cover: "", // ← วางปกเพลงใหม่ใน public/ แล้วใส่ path เช่น "/song-cover.avif"
+  year: "2026",
+  duration: "3:25",
+  audioUrl: "", // ← หรือวางไฟล์เสียงที่มีสิทธิ์ใช้ใน public/ แล้วใส่ "/song.mp3"
+  embedUrl: "", // ← ไม่ต้องใส่ก็ได้ ถ้าช่อง url เป็นลิงก์เพลงตรงจาก YouTube หรือ Spotify ระบบจะแปลงเป็น embed ให้อัตโนมัติ
+  url: "https://www.youtube.com/watch?v=4wUoeTTKZos", // ← ลิงก์เพลงตรง ใช้เปิด player ในการ์ด
+  lyrics: "", // ← วางเนื้อเพลงตรงนี้ (แสดงในกล่องเนื้อเพลงบน navbar อัตโนมัติ)
 };

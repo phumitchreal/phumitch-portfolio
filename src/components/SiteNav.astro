@@ -8,6 +8,7 @@ import {
 } from "@phosphor-icons/react";
 import LangToggle from "./LangToggle.tsx";
 import ThemeToggle from "./ThemeToggle.tsx";
+import NavSong from "./NavSong.tsx";
 
 interface Props {
   /** Href of the nav item to mark as active; defaults to the current path. */
@@ -78,6 +79,7 @@ const activeKey = links.find((l) => l.href === markedHref)?.key;
     </div>
 
     <div class="flex items-center gap-1.5">
+      <NavSong client:load />
       <LangToggle client:load />
       <ThemeToggle client:load />
       <span class="hidden sm:inline-flex">
@@ -180,7 +182,8 @@ const activeKey = links.find((l) => l.href === markedHref)?.key;
       </ul>
     </nav>
 
-    <div class="mt-auto space-y-5 pt-10">
+    <div class="mt-auto space-y-4 pt-10">
+      <NavSong client:load variant="mobile" />
       <a
         href="https://github.com/phumitchreal"
         target="_blank"
