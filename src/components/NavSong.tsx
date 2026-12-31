@@ -112,6 +112,16 @@ export default function NavSong({ variant = "desktop" }: { variant?: "desktop" |
     }
   };
 
+  /** The pill plays and pauses; starting also opens the card with the lyrics and controls. */
+  const press = () => {
+    if (!hasAudio) {
+      setOpen((v) => !v);
+      return;
+    }
+    if (!playing) setOpen(true);
+    void togglePlay();
+  };
+
   const toggleMute = () => {
     const audio = audioRef.current;
     if (!audio) return;
@@ -136,7 +146,7 @@ export default function NavSong({ variant = "desktop" }: { variant?: "desktop" |
         <audio
           ref={audioRef}
           src={song.audioUrl}
-          preload="metadata"
+          preload="none"
           onPlay={() => setPlaying(true)}
           onPause={() => setPlaying(false)}
           onEnded={() => {
@@ -151,7 +161,7 @@ export default function NavSong({ variant = "desktop" }: { variant?: "desktop" |
       {variant === "desktop" ? (
         <button
           type="button"
-          onClick={() => setOpen((v) => !v)}
+          onClick={press}
           aria-expanded={open}
           aria-haspopup="dialog"
           title={`${song.title}${song.artist ? ` · ${song.artist}` : ""}`}
@@ -176,7 +186,7 @@ export default function NavSong({ variant = "desktop" }: { variant?: "desktop" |
       ) : (
         <button
           type="button"
-          onClick={() => setOpen((v) => !v)}
+          onClick={press}
           aria-expanded={open}
           className="flex w-full cursor-pointer items-center justify-between gap-3 rounded-2xl border border-line bg-mist/70 px-4 py-3 text-left text-fg transition-colors duration-200 hover:border-line-strong hover:bg-surface-hover"
         >
@@ -313,6 +323,7 @@ export default function NavSong({ variant = "desktop" }: { variant?: "desktop" |
                 </p>
                 <div
                   tabIndex={0}
+                  data-lenis-prevent
                   className="mt-1.5 max-h-48 overflow-y-auto whitespace-pre-line pr-1 text-[12.5px] leading-relaxed text-fg-body"
                 >
                   {song.lyrics}
