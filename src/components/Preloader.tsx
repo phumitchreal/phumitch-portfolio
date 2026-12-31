@@ -1,109 +1,59 @@
 import gsap from "gsap";
 import { useEffect, useRef } from "react";
-import { L, setLang, type Lang } from "../i18n.ts";
-
-const DONE_KEY = "phumitch_preloader_done";
+import { lookAtThis, oldFriend } from "../content/intro.ts";
+import { setLang } from "../i18n.ts";
+import { songAudio } from "../lib/songAudio.ts";
+import IntroChat from "./IntroChat.tsx";
 
 /**
- * Intro, once per session: the site sits behind a dark sheet with one round hole in it. The hole
- * follows the pointer (or wanders by itself on touch); a tap anywhere opens it over the whole page.
+ * Intro, every time the site is opened: a lock screen with a message on it. One tap opens the chat
+ * and starts the song; the messages land on its opening bars, the first lines of the verse are the
+ * reply, and then the page opens by itself. The character stands where the homepage has him, so there only the clock turns
+ * into the name. Moving between pages does not bring it back.
  * Base.astro sets `data-boot` before first paint; "ready" tells its failsafe the intro is alive.
  */
-export default function Preloader({ enabled = true }: { enabled?: boolean }) {
-  const sheet = useRef<HTMLDivElement>(null);
-  const dialog = useRef<HTMLDivElement>(null);
-  const leave = useRef<(() => void) | null>(null);
+export default function Preloader({ enabled = true, quiet = false }: { enabled?: boolean; quiet?: boolean }) {
+  const root = useRef<HTMLDivElement>(null);
+  const chat = quiet ? lookAtThis : oldFriend;
 
   useEffect(() => {
     const html = document.documentElement;
-    const el = sheet.current;
-    if (!enabled || !el || !html.hasAttribute("data-boot")) return;
+    if (!enabled || !html.hasAttribute("data-boot")) return;
     html.setAttribute("data-boot", "ready");
+    // Get the song on its way while the visitor reads the notification.
+    const el = chat.verse > 0 ? songAudio() : null;
+    if (el) el.preload = "auto";
     const content = document.querySelector<HTMLElement>(".site-content");
     if (content) content.inert = true;
-    dialog.current?.focus({ preventScroll: true });
-
-    const still = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    const style = getComputedStyle(el);
-    const home = { x: parseFloat(style.getPropertyValue("--hx")) / 100, y: parseFloat(style.getPropertyValue("--hy")) / 100 };
-    // The stylesheet aims at the character and the chedi; other pages show their photo or title.
-    const subject = document.querySelector(".film__hero, .ny") ? null : document.querySelector(".ab-photo, main h1, main h2");
-    if (subject) {
-      const box = subject.getBoundingClientRect();
-      home.x = (box.left + box.width / 2) / window.innerWidth;
-      home.y = Math.min(0.38, (box.top + box.height / 2) / window.innerHeight);
-    }
-    const rest = () => Math.max(Math.min(window.innerWidth, window.innerHeight) * 0.17, Math.min(108, window.innerHeight * 0.22));
-    const hole = { x: window.innerWidth * home.x, y: window.innerHeight * home.y, r: 0 };
-    let pointer: { x: number; y: number } | null = null;
-    let opening = false;
-
-    const draw = () => {
-      el.style.setProperty("--x", `${hole.x}px`);
-      el.style.setProperty("--y", `${hole.y}px`);
-      el.style.setProperty("--r", `${hole.r}px`);
-    };
-    const tick = (time: number) => {
-      if (!opening) {
-        const drift = still ? 0 : rest() * 0.32;
-        const to = pointer ?? {
-          x: window.innerWidth * home.x + Math.sin(time * 0.9) * drift,
-          y: window.innerHeight * home.y + Math.sin(time * 1.3) * drift * 0.6,
-        };
-        hole.x += (to.x - hole.x) * 0.12;
-        hole.y += (to.y - hole.y) * 0.12;
-      }
-      draw();
-    };
-    const onMove = (e: PointerEvent) => { if (e.pointerType === "mouse" && !still) pointer = { x: e.clientX, y: e.clientY }; };
-
-    gsap.to(hole, { r: rest(), duration: still ? 0 : 1.1, delay: still ? 0 : 0.15, ease: "back.out(1.7)" });
-    gsap.ticker.add(tick);
-    window.addEventListener("pointermove", onMove);
-
-    const stop = () => {
-      gsap.ticker.remove(tick);
-      gsap.killTweensOf(hole);
-      window.removeEventListener("pointermove", onMove);
-      if (content) content.inert = false;
-    };
-    const done = () => {
-      stop();
-      html.removeAttribute("data-boot");
-    };
-
-    leave.current = () => {
-      if (opening) return;
-      opening = true;
-      try { sessionStorage.setItem(DONE_KEY, "1"); } catch {}
-      html.setAttribute("data-boot", "open");
-      window.dispatchEvent(new CustomEvent("crinoid:preloader-done"));
-      if (still) { done(); return; }
-      gsap.killTweensOf(hole);
-      gsap.to(hole, { r: Math.hypot(window.innerWidth, window.innerHeight), duration: 1.15, ease: "power3.inOut", onComplete: done });
-    };
-    return stop;
-  }, [enabled]);
+    root.current?.focus({ preventScroll: true });
+    return () => { if (content) content.inert = false; };
+  }, [enabled, chat]);
 
   if (!enabled) return null;
 
-  const enter = (lang?: Lang) => {
-    setLang(lang ?? (document.documentElement.lang === "en" ? "en" : "th"));
-    leave.current?.();
+  const enter = (from: DOMRect | null) => {
+    const html = document.documentElement;
+    const el = root.current;
+    const done = () => {
+      html.removeAttribute("data-boot");
+      const content = document.querySelector<HTMLElement>(".site-content");
+      if (content) content.inert = false;
+    };
+    html.setAttribute("data-boot", "open");
+    window.dispatchEvent(new CustomEvent("crinoid:preloader-done"));
+    if (!el || window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      done();
+      return;
+    }
+    const { innerWidth: w, innerHeight: h } = window;
+    el.style.setProperty("--x", `${from ? from.left + from.width / 2 : w / 2}px`);
+    el.style.setProperty("--y", `${from ? from.top + from.height / 2 : h / 2}px`);
+    gsap.fromTo(el, { "--r": "0px" }, { "--r": `${Math.hypot(w, h)}px`, duration: 1.1, ease: "power3.inOut", onComplete: done });
   };
 
   return (
-    <div className="intro" role="dialog" aria-modal="true" aria-labelledby="intro-title" ref={dialog} tabIndex={-1}
-      onClick={() => enter()} onKeyDown={(e) => { if (e.key === "Enter" && e.target === e.currentTarget) enter(); }}
-    >
-      <div ref={sheet} className="intro__sheet" />
-      <div className="intro__copy">
-        <p id="intro-title" className="intro__title"><L en="Someone's waiting inside" th="มีคนรออยู่ข้างใน" /></p>
-        <button type="button" className="intro__enter"><L en="Tap to enter" th="แตะเพื่อเข้า" /></button>
-        <button type="button" className="intro__lang" onClick={(e) => { e.stopPropagation(); enter(document.documentElement.lang === "en" ? "th" : "en"); }}>
-          <L en="เข้าแบบภาษาไทย" th="Enter in English" />
-        </button>
-      </div>
+    <div ref={root} className="intro" role="dialog" aria-modal="true" aria-label="phumitch.space" tabIndex={-1}>
+      <IntroChat chat={chat} onEnter={enter} onLang={(lang) => setLang(lang ?? (document.documentElement.lang === "en" ? "en" : "th"))} />
     </div>
   );
 }

@@ -38,7 +38,7 @@ src/
   components/
     SiteNav.astro         # THE navbar — logo, primary links, LangToggle, ThemeToggle, GitHub
     Footer.astro          # shared footer (active prop)
-    NavSong.tsx           # nav song: audio + pill; SongPlayer.tsx (synced lyrics), LyricsBackdrop.tsx, lib/lyrics.ts, styles/song.css; data in content/song.ts
+    NavSong.tsx           # nav song: audio + pill; SongPlayer.tsx (synced lyrics), LyricsBackdrop.tsx, lib/lyrics.ts, lib/songAudio.ts (one shared player, survives page changes), styles/song.css; data in content/song.ts
     PageHero.astro        # eyebrow + title + lede ({en,th} props)
     BackHome.astro        # back-home pill
     SongCard.astro         # homepage "now playing" card — paste lyrics in content/song.ts
@@ -47,7 +47,7 @@ src/
     WorkGallery.tsx       # /portfolio island
     BirthdayCountdown.tsx # Framer Count_Down port + nextBirthday()
     BlurredTicker.tsx · LogoBlurRow.tsx · ZTIcon.tsx
-    ThemeToggle.tsx · LangToggle.tsx · Preloader.tsx (click-to-enter intro, also picks the language)
+    ThemeToggle.tsx · LangToggle.tsx · Preloader.tsx (intro on every open: IntroChat.tsx lock screen + chat timed to the song, text in content/intro.ts, styles/intro.css)
     TurnstileCheck.tsx    # silent Cloudflare check — no widget, blocks nothing, see DESIGN.md §6
     OpencodeIcon.tsx
   lib/motion.ts           # EASE / DUR / revealProps(i, reduced) — all islands use these

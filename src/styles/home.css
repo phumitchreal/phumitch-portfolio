@@ -107,11 +107,13 @@ html[data-theme="dark"] .crew__on-light, html:not([data-theme="dark"]) .crew__on
   html.js .film__word { opacity: clamp(0.18, calc((var(--say, 0) * (var(--n) + 5) - var(--i)) / 5), 1); }
   html.js .film[data-inside] .film__copy { visibility: hidden; }
 
-  /* Entrance waits for the intro; only the character comes early, to be seen through its hole. */
+  /* Entrance waits until the intro opens. */
   .film__rise { animation: film-rise 1.3s var(--ease) 0.1s backwards; }
   .film__actor-in { animation: film-step 1.5s var(--ease) 0.2s backwards; }
   .film__intro, .film__side { animation: riseIn 1s var(--ease) 0.55s backwards; }
-  html[data-boot="1"] .film__actor-in, html:is([data-boot="1"], [data-boot="ready"]) :is(.film__rise, .film__intro, .film__side) { animation-play-state: paused; }
+  html:is([data-boot="1"], [data-boot="ready"]) :is(.film__rise, .film__actor-in, .film__intro, .film__side) { animation-play-state: paused; }
+  /* The intro already had him standing here (IntroChat.tsx). */
+  html[data-boot] .film__actor-in { animation: none; }
   @keyframes film-rise { from { opacity: 0; transform: translateY(18%) scale(0.92); } }
   @keyframes film-step { from { opacity: 0; transform: translateY(9%); } }
 }

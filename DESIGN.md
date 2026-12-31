@@ -109,7 +109,7 @@ personal details out of its metadata, and React islands get the profile through 
 | `components/BirthdayCountdown.tsx` | Framer Count_Down port; exports `nextBirthday()` |
 | `components/BlurredTicker.tsx` · `LogoBlurRow.tsx` | motion tickers (pause out of view) |
 | `components/ThemeToggle.tsx` · `LangToggle.tsx` | CSS-driven toggles (no hydration flash) |
-| `components/Preloader.tsx` | intro, once per session — dark sheet with a round hole onto the live page; the hole follows the pointer, a tap opens it and stores the language |
+| `components/Preloader.tsx` · `IntroChat.tsx` | intro, every time the site is opened — a lock screen laid out like the home hero; one tap starts the song and a chat timed to it, the first verse is the reply, then the page opens by itself. `/countdown` has its own chat and no song. Text in `content/intro.ts` |
 | `components/SmoothScroll.astro` | Lenis wheel smoothing for desktop trackpad/mouse (`smoothWheel`, `lerp 0.1`); native touch stays (`syncTouch: false`); reads `window.__lenis` → `stop()/start()` |
 | `components/TurnstileCheck.tsx` | silent Cloudflare check, renders nothing (§6) |
 | `components/ZTIcon.tsx` | sticker avatar; `.zt-icon` swaps blend mode per theme |

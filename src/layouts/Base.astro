@@ -3,6 +3,7 @@ import "../styles/global.css";
 import "../styles/motion.css";
 import "../styles/pages.css";
 import "../styles/song.css";
+import "../styles/intro.css";
 import Preloader from "../components/Preloader.tsx";
 import SmoothScroll from "../components/SmoothScroll.astro";
 import Reveal from "../components/Reveal.astro";
@@ -35,6 +36,8 @@ const {
 
 /* The dashboard and the outgoing-link page go straight to their job. */
 const hasIntro = !/^\/(admin|redirect)\/?$/.test(Astro.url.pathname);
+/* /countdown asks a question; a diss track must not start under it. */
+const isQuiet = /^\/countdown\/?$/.test(Astro.url.pathname);
 const turnstileSiteKey = import.meta.env.PUBLIC_TURNSTILE_SITE_KEY ?? "";
 
 /* Absolute URLs are required by Open Graph / Twitter cards and preferred by
@@ -142,7 +145,10 @@ const socialImageAlt = ogImageAlt ?? title;
 
     <script is:inline define:vars={{ hasIntro }}>
       try {
-        if (hasIntro && sessionStorage.getItem("phumitch_preloader_done") !== "1") {
+        // Once per page load. Page changes inside the site run this again but keep `window`.
+        var opened = window.__opened;
+        window.__opened = true;
+        if (hasIntro && !opened) {
           var root = document.documentElement;
           root.setAttribute("data-boot", "1");
           // Failsafe: the intro turns this into "ready" once it can take a tap.
@@ -159,7 +165,7 @@ const socialImageAlt = ogImageAlt ?? title;
     <ClientRouter />
   </head>
   <body>
-    <Preloader client:load enabled={hasIntro} />
+    <Preloader client:load enabled={hasIntro} quiet={isQuiet} />
     <TurnstileCheck client:idle siteKey={turnstileSiteKey} />
     <div class="site-content relative z-10">
       <slot />

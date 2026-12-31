@@ -31,7 +31,15 @@ export default function LyricsBackdrop({ playing, line }: { playing: boolean; li
   const reduced = useReducedMotion() === true;
   const [host, setHost] = useState<Element | null>(null);
   useEffect(() => {
-    if (!QUIET.test(window.location.pathname)) setHost(document.querySelector(".film__hero") ?? document.querySelector("main"));
+    if (QUIET.test(window.location.pathname)) return;
+    const find = () => {
+      const hero = document.querySelector(".film__hero");
+      if (!hero) setHost(document.querySelector("main"));
+      else if (hero.closest("[data-live]")) setHost(hero);
+    };
+    find();
+    window.addEventListener("crinoid:hero-live", find);
+    return () => window.removeEventListener("crinoid:hero-live", find);
   }, []);
   if (!host || reduced) return null;
 

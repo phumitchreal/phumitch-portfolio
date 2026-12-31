@@ -5,6 +5,7 @@ import { createPortal } from "react-dom";
 import { song } from "../content/song.ts";
 import { lineAt, parseLyrics } from "../lib/lyrics.ts";
 import { EASE } from "../lib/motion.ts";
+import { playSong, songAudio } from "../lib/songAudio.ts";
 import { applyVolume, DEFAULT_VOLUME, savedVolume } from "../lib/volume.ts";
 import LyricsBackdrop from "./LyricsBackdrop.tsx";
 import SongPlayer from "./SongPlayer.tsx";
@@ -32,7 +33,6 @@ export default function NavSong({ variant = "desktop" }: { variant?: "desktop" |
   const [volume, setVolume] = useState(DEFAULT_VOLUME);
   const wrap = useRef<HTMLDivElement>(null);
   const sheet = useRef<HTMLDivElement>(null);
-  const audio = useRef<HTMLAudioElement>(null);
   const loudness = useRef(DEFAULT_VOLUME);
 
   const lines = useMemo(() => parseLyrics(song), []);
@@ -42,10 +42,26 @@ export default function NavSong({ variant = "desktop" }: { variant?: "desktop" |
   const active = playing || (open && embedSrc !== null);
   const desktop = variant === "desktop";
 
+  // The song may already be playing: the intro starts it, and it runs on across pages.
+  useEffect(() => {
+    const el = songAudio();
+    if (!el) return;
+    const sync = () => {
+      setPlaying(!el.paused);
+      setTime(el.currentTime);
+      setDuration(Number.isFinite(el.duration) ? el.duration : 0);
+      setVolume(savedVolume());
+    };
+    const events = ["play", "pause", "ended", "loadedmetadata", "seeked"];
+    sync();
+    events.forEach((name) => el.addEventListener(name, sync));
+    return () => events.forEach((name) => el.removeEventListener(name, sync));
+  }, []);
+
   // `timeupdate` fires four times a second; lyrics need finer steps than that.
   useEffect(() => {
     if (!playing) return;
-    const timer = window.setInterval(() => { if (audio.current) setTime(audio.current.currentTime); }, 100);
+    const timer = window.setInterval(() => setTime(songAudio()?.currentTime ?? 0), 100);
     return () => window.clearInterval(timer);
   }, [playing]);
 
@@ -72,25 +88,22 @@ export default function NavSong({ variant = "desktop" }: { variant?: "desktop" |
   const changeVolume = (value: number) => {
     if (value > 0) loudness.current = value;
     setVolume(value);
-    if (audio.current) applyVolume(audio.current, value);
+    const el = songAudio();
+    if (el) applyVolume(el, value);
   };
 
   const toggle = () => {
-    const el = audio.current;
-    if (!el) return;
-    if (!el.paused) {
-      el.pause();
-      return;
-    }
-    changeVolume(savedVolume());
-    el.play().catch(() => setPlaying(false));
+    const el = songAudio();
+    if (el && !el.paused) el.pause();
+    else playSong();
   };
 
   const seek = (seconds: number) => {
-    if (!audio.current) return;
-    audio.current.currentTime = seconds;
+    const el = songAudio();
+    if (!el) return;
+    el.currentTime = seconds;
     setTime(seconds);
-    if (audio.current.paused) toggle();
+    if (el.paused) playSong();
   };
 
   /** The pill opens the player and starts the song; while the player is up it plays and pauses. */
@@ -117,14 +130,8 @@ export default function NavSong({ variant = "desktop" }: { variant?: "desktop" |
 
   return (
     <div ref={wrap} className={desktop ? "relative hidden lg:block" : "w-full"}>
-      {hasAudio && (
-        <audio
-          ref={audio} src={song.audioUrl} preload="none"
-          onPlay={() => setPlaying(true)} onPause={() => setPlaying(false)} onEnded={() => setTime(0)}
-          onLoadedMetadata={(e) => setDuration(e.currentTarget.duration)}
-        />
-      )}
-      <LyricsBackdrop playing={playing} line={current >= 0 ? lines[current].text : null} />
+      {/* Both variants are on the page and follow the same song; one of them draws the backdrop. */}
+      {desktop && <LyricsBackdrop playing={playing} line={current >= 0 ? lines[current].text : null} />}
 
       {desktop ? (
         <button type="button" onClick={press} aria-expanded={open} aria-haspopup="dialog" className="song-pill">

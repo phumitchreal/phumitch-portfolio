@@ -98,6 +98,12 @@ export default function HeroMotion({ initialProfile, statement }: Props) {
 
   const aboutEn = profile.about?.desc_en || enD.about.desc;
   const aboutTh = profile.about?.desc_th || thD.about.desc;
+  // Other islands may add to the hero (LyricsBackdrop.tsx), but only once React owns this markup.
+  useEffect(() => {
+    root.current?.setAttribute("data-live", "");
+    window.dispatchEvent(new CustomEvent("crinoid:hero-live"));
+  }, []);
+
   const words = useMemo(
     () => ({
       en: statement.en.join("") === aboutEn ? statement.en : segmentWords(aboutEn, "en"),
