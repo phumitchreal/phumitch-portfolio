@@ -23,13 +23,13 @@ export type Song = {
 };
 
 export const song: Song = {
-  title: "เขียว เหลือง แดง (Get high)",
-  artist: "PUN, THE TOYS",
-  cover: "", // ← วางปกเพลงใหม่ใน public/ แล้วใส่ path เช่น "/song-cover.avif"
+  title: "DISSLAME!",
+  artist: "KRK ft. N/A, YOUNG J",
+  cover: "https://i.ytimg.com/vi/DRMXKjbkphc/mqdefault.jpg", // ← ภาพปกจากคลิป YouTube ตัวเดียวกับ url
   year: "2026",
-  duration: "3:25",
+  duration: "4:43",
   audioUrl: "", // ← หรือวางไฟล์เสียงที่มีสิทธิ์ใช้ใน public/ แล้วใส่ "/song.mp3"
   embedUrl: "", // ← ไม่ต้องใส่ก็ได้ ถ้าช่อง url เป็นลิงก์เพลงตรงจาก YouTube หรือ Spotify ระบบจะแปลงเป็น embed ให้อัตโนมัติ
-  url: "https://www.youtube.com/watch?v=4wUoeTTKZos", // ← ลิงก์เพลงตรง ใช้เปิด player ในการ์ด
+  url: "https://www.youtube.com/watch?v=DRMXKjbkphc", // ← ลิงก์เพลงตรง ใช้เปิด player ในการ์ด
   lyrics: "", // ← วางเนื้อเพลงตรงนี้ (แสดงในกล่องเนื้อเพลงบน navbar อัตโนมัติ)
 };
