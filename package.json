@@ -35,6 +35,12 @@
   "allowScripts": {
     "esbuild": true
   },
+  "pnpm": {
+    "overrides": {
+      "motion-dom": "12.23.23",
+      "motion-utils": "12.23.6"
+    }
+  },
   "devDependencies": {
     "@astrojs/check": "^0.9.10",
     "@astrojs/react": "^6.0.6",
